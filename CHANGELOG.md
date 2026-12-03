@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Preserve the tagged package version in Docker release images.
+- Entity search finds "kitchen ceiling light" when the entity is named
+  "Kitchen Ceiling": a query with no match is retried without a trailing
+  device-kind word (light, lamp, switch, fan, ...), limited to that domain.
 
 ## [0.6.3] - 2026-12-04
 

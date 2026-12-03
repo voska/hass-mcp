@@ -1,7 +1,7 @@
 import pytest
 import json
 import asyncio
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, MagicMock, AsyncMock, call
 import os
 import sys
 import uuid
@@ -278,6 +278,63 @@ class TestMCPServer:
             result = await search_entities_tool(query="light", limit=10)
             mock_get.assert_called_once_with(search_query="light", limit=10, lean=True)
             
+    @pytest.mark.asyncio
+    async def test_search_entities_tool_drops_trailing_kind_word(self):
+        """A search with no match tries again without the last kind word, in its domain"""
+        from app.server import search_entities_tool
+
+        ceiling = {"entity_id": "light.kitchen_ceiling", "state": "on",
+                    "attributes": {"friendly_name": "Kitchen Ceiling"}}
+
+        with patch("app.server.get_entities", side_effect=[[], [ceiling]]) as mock_get:
+            result = await search_entities_tool(query="Kitchen Ceiling Light")
+
+        assert mock_get.call_args_list == [
+            call(search_query="Kitchen Ceiling Light", limit=20, lean=True),
+            call(domain="light", search_query="kitchen ceiling", limit=20, lean=True),
+        ]
+        assert result["count"] == 1
+        assert result["results"][0]["entity_id"] == "light.kitchen_ceiling"
+        assert result["query"] == "Kitchen Ceiling Light"
+
+    @pytest.mark.asyncio
+    async def test_search_entities_tool_kind_word_maps_to_domain(self):
+        """An alias such as "lamp" searches the light domain"""
+        from app.server import search_entities_tool
+
+        with patch("app.server.get_entities", side_effect=[[], []]) as mock_get:
+            result = await search_entities_tool(query="desk lamp", limit=5)
+
+        assert mock_get.call_args_list[1] == call(
+            domain="light", search_query="desk", limit=5, lean=True)
+        assert result["count"] == 0
+
+    @pytest.mark.asyncio
+    async def test_search_entities_tool_no_retry(self):
+        """A match, a one-word query or no kind word at the end means one search only"""
+        from app.server import search_entities_tool
+
+        kitchen = {"entity_id": "light.kitchen_light", "state": "off",
+                   "attributes": {"friendly_name": "Kitchen Light"}}
+        for query, first in (("kitchen light", [kitchen]), ("light", []), ("back porch", [])):
+            with patch("app.server.get_entities", return_value=first) as mock_get:
+                await search_entities_tool(query=query)
+            mock_get.assert_called_once_with(search_query=query, limit=20, lean=True)
+
+    @pytest.mark.asyncio
+    async def test_search_entities_resource_drops_trailing_kind_word(self):
+        """The search resource tries again the same way as the tool"""
+        from app.server import search_entities_resource_with_limit
+
+        fan = {"entity_id": "fan.bedroom", "state": "off",
+               "attributes": {"friendly_name": "Bedroom"}}
+        with patch("app.server.get_entities", side_effect=[[], [fan]]) as mock_get:
+            result = await search_entities_resource_with_limit("bedroom fan", "10")
+
+        assert mock_get.call_args_list[1] == call(
+            domain="fan", search_query="bedroom", limit=10, lean=True)
+        assert "fan.bedroom" in result
+
     @pytest.mark.asyncio
     async def test_domain_summary_tool(self):
         """Test the domain_summary_tool function"""
