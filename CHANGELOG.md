@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Preserve the tagged package version in Docker release images.
+
 ## [0.6.3] - 2026-12-04
 
 ### Fixed
