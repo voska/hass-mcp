@@ -107,3 +107,7 @@ plugins:
   - search
   - git-revision-date-localized:
       enable_creation_date: true
+
+# Page views, counted without cookies on the author's server (see assets/hit.js).
+extra_javascript:
+  - assets/hit.js
