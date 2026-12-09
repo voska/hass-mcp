@@ -249,6 +249,34 @@ class TestSupervisor:
             "port": 1883,
         }
 
+    def test_redaction_covers_subtrees_and_name_value_pairs(self):
+        options = {
+            "credentials": {"user": "admin", "pw": "hunter2", "nested": [{"x": "y"}]},
+            "env_vars": [
+                {"name": "API_TOKEN", "value": "abc"},
+                {"name": "TZ", "value": "Europe/Paris"},
+            ],
+            "args": ["--verbose", "SECRET_KEY=abc", "MODE=fast"],
+            "tokens": ["a", "b"],
+            "ssl": True,
+            "host": "broker.local",
+        }
+        assert supervisor._redact(options) == {
+            "credentials": {
+                "user": "<redacted>",
+                "pw": "<redacted>",
+                "nested": [{"x": "<redacted>"}],
+            },
+            "env_vars": [
+                {"name": "API_TOKEN", "value": "<redacted>"},
+                {"name": "TZ", "value": "Europe/Paris"},
+            ],
+            "args": ["--verbose", "SECRET_KEY=<redacted>", "MODE=fast"],
+            "tokens": ["<redacted>", "<redacted>"],
+            "ssl": True,
+            "host": "broker.local",
+        }
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("slug", ["", "../core/stop", "a/b", "A B", "x?y"])
     async def test_slug_is_validated(self, ws, slug):

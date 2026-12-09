@@ -29,6 +29,11 @@ INFO_ENDPOINTS = {
 ADDON_ACTIONS = ("start", "stop", "restart", "update")
 _SLUG = re.compile(r"^[a-z0-9_-]+$")
 _SECRET = re.compile(r"pass|secret|token|key|credential|auth", re.IGNORECASE)
+_NAME_KEYS = ("name", "key", "variable", "env")
+_VALUE_KEYS = ("value", "val", "content", "data")
+_ASSIGNMENT = re.compile(
+    r"^[A-Za-z0-9_.-]*(pass|secret|token|key|credential|auth)[A-Za-z0-9_.-]*=.+", re.IGNORECASE
+)
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 ADDON_LIST_FIELDS = (
     "slug",
@@ -60,13 +65,26 @@ async def supervisor_request(
         raise
 
 
-def _redact(value: Any, key: str = "") -> Any:
-    """Hide option values that look like credentials: they must not reach the model."""
+def _redact(value: Any, key: str = "", sensitive: bool = False) -> Any:
+    """Hide option values that look like credentials: they must not reach the model.
+
+    Once a key looks like a credential, everything under it is hidden. In a list of
+    name/value pairs (environment variables), the value is hidden when the name does.
+    """
+    sensitive = sensitive or bool(_SECRET.search(key))
     if isinstance(value, dict):
-        return {k: _redact(v, str(k)) for k, v in value.items()}
+        named = next((str(value[k]) for k in _NAME_KEYS if isinstance(value.get(k), str)), "")
+        named_secret = bool(_SECRET.search(named))
+        return {
+            k: _redact(v, str(k), sensitive or (named_secret and str(k) in _VALUE_KEYS))
+            for k, v in value.items()
+        }
     if isinstance(value, list):
-        return [_redact(item, key) for item in value]
-    if _SECRET.search(key) and value not in (None, "", False, True):
+        return [_redact(item, key, sensitive) for item in value]
+    if isinstance(value, str) and _ASSIGNMENT.match(value):
+        # "API_TOKEN=abc" style entries.
+        return f"{value.split('=', 1)[0]}=<redacted>"
+    if sensitive and value not in (None, "", False, True):
         return "<redacted>"
     return value
 
