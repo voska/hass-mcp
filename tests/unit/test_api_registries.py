@@ -92,8 +92,10 @@ class TestAreas:
     @pytest.mark.asyncio
     async def test_entities_come_from_the_entity_or_its_device(self, ws):
         states = [{"entity_id": e["entity_id"], "state": "on"} for e in ENTITIES]
-        with patch("app.api.areas.get_entities", AsyncMock(return_value=states)):
+        with patch("app.api.areas.get_entities", AsyncMock(return_value=states)) as listing:
             result = await areas.get_area_entities("office")
+            # Every state must be searched, not the first 100.
+            assert listing.call_args.kwargs == {"lean": True, "limit": 0}
             # sensor.other is on the same device but assigned to another area.
             assert [e["entity_id"] for e in result] == ["light.lamp", "sensor.power"]
             assert await areas.get_area_entities("garage") == []

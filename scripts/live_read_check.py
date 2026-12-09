@@ -60,7 +60,7 @@ def failed(value: object) -> str | None:
     return None
 
 
-async def main() -> int:  # noqa: PLR0915
+async def main() -> int:  # noqa: PLR0915, PLR0912
     if not config.READ_ONLY:
         print("Read-only mode is not on; refusing to run.")
         return 2
@@ -84,7 +84,7 @@ async def main() -> int:  # noqa: PLR0915
     except ReadOnlyError:
         results.append(("read-only guard refuses a write", True, "refused"))
 
-    entities = await check("states", get_entities(lean=True))
+    await check("states", get_entities(lean=True, limit=0))
     area_list = await check("areas", areas.get_areas())
     await check("floors", floors.get_floors())
     await check("labels", labels.get_labels())
@@ -93,31 +93,38 @@ async def main() -> int:  # noqa: PLR0915
     await check("blueprints", blueprints.list_blueprints())
     device_list = await check("devices", devices.get_devices())
     await check("device statistics", devices.get_device_statistics())
-    await check("entity registry", entity_registry.list_entity_registry())
+    registry = await check("entity registry", entity_registry.list_entity_registry())
     await check("area summary", areas.get_area_summary())
     await check("system health", system.get_system_health())
     await check("statistic ids", history.list_statistic_ids())
 
-    if area_list:
-        area_id = area_list[0]["area_id"]
+    for area in (area_list or [])[:3]:
+        area_id = area["area_id"]
         await check(f"entities in area {area_id}", areas.get_area_entities(area_id))
     if device_list:
         await check("device details", devices.get_device_details(device_list[0]["id"]))
 
-    entity_ids = [e.get("entity_id", "") for e in entities or []]
-    sensor = next((e for e in entity_ids if e.startswith("sensor.")), None)
-    automation = next((e for e in entity_ids if e.startswith("automation.")), None)
+    entity_ids = [e.get("entity_id", "") for e in registry or [] if not e.get("disabled_by")]
+    sensor = next((e for e in entity_ids if e.startswith("sensor.") and "temperature" in e), None)
+    sensor = sensor or next((e for e in entity_ids if e.startswith("sensor.")), None)
+    automations = [e for e in entity_ids if e.startswith("automation.")]
     if sensor:
         await check("entity registry entry", entity_registry.get_entity_registry_entry(sensor))
         await check("history 24h", get_history(sensor, "24h"))
         await check("statistics 30d", get_history(sensor, "30d", source="statistics"))
         if metrics.is_configured():
             await check("metrics 1y", get_history(sensor, "1y", source="metrics"))
-    if automation:
-        runs = await check("automation traces", traces.list_traces(automation))
-        if runs and runs.get("runs"):
+    # Find an automation that has run recently, to read one trace in full.
+    for automation in automations[:15]:
+        runs = await traces.list_traces(automation)
+        if runs.get("runs"):
+            results.append(("automation traces", True, f"{runs['count']} runs"))
             run_id = runs["runs"][0]["run_id"]
             await check("automation trace detail", traces.get_trace(automation, run_id))
+            break
+    else:
+        if automations:
+            await check("automation traces", traces.list_traces(automations[0]))
 
     await cleanup_websocket()
 

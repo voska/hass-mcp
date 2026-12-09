@@ -50,7 +50,8 @@ async def get_area_entities(area_id: str) -> list[dict[str, Any]]:
     entity_ids = set(await get_area_entity_ids(area_id))
     if not entity_ids:
         return []
-    all_entities = await get_entities(lean=True)
+    # limit=0: every state, the default would stop at the first 100.
+    all_entities = await get_entities(lean=True, limit=0)
     if isinstance(all_entities, dict) and "error" in all_entities:
         return [all_entities]
     return [e for e in all_entities if e.get("entity_id") in entity_ids]
