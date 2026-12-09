@@ -7,6 +7,7 @@ These tools are thin wrappers around the calendars API layer.
 import logging
 from typing import Any
 
+from app.api import calendars
 from app.api.calendars import (
     create_calendar_event,
     get_calendar_events,
@@ -120,3 +121,47 @@ async def create_calendar_event_tool(
     """
     logger.info(f"Creating calendar event: {summary} on {entity_id} from {start} to {end}")
     return await create_calendar_event(entity_id, summary, start, end, description)
+
+
+async def delete_calendar_event_tool(
+    entity_id: str,
+    uid: str,
+    recurrence_id: str | None = None,
+    recurrence_range: str | None = None,
+) -> dict[str, Any]:
+    """
+    Delete a calendar event.
+
+    Args:
+        entity_id: The calendar entity, e.g. "calendar.family".
+        uid: The event's uid, from get_calendar_events.
+        recurrence_id: For one occurrence of a recurring event: its recurrence_id.
+        recurrence_range: "THISANDFUTURE" to also delete the following occurrences.
+
+    Note:
+        Only calendars that support deleting events (local calendar, Google, CalDAV).
+    """
+    return await calendars.delete_calendar_event(entity_id, uid, recurrence_id, recurrence_range)
+
+
+async def update_calendar_event_tool(
+    entity_id: str,
+    uid: str,
+    event: dict[str, Any],
+    recurrence_id: str | None = None,
+    recurrence_range: str | None = None,
+) -> dict[str, Any]:
+    """
+    Replace a calendar event.
+
+    Args:
+        entity_id: The calendar entity, e.g. "calendar.family".
+        uid: The event's uid, from get_calendar_events.
+        event: The whole event: summary, dtstart and dtend (ISO date-times, or dates for
+            an all-day event), optional description, location, rrule.
+        recurrence_id: For one occurrence of a recurring event: its recurrence_id.
+        recurrence_range: "THISANDFUTURE" to also change the following occurrences.
+    """
+    return await calendars.update_calendar_event(
+        entity_id, uid, event, recurrence_id, recurrence_range
+    )

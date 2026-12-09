@@ -9,9 +9,10 @@ from typing import Any
 
 from app.api.entities import get_entities, get_entity_state
 from app.api.services import call_service
-from app.core.cache.decorator import cached
+from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
 
@@ -239,3 +240,64 @@ async def update_helper(helper_id: str, value: Any) -> dict[str, Any]:
     return {
         "error": f"Cannot update helper of type {domain}. Supported types: input_boolean, input_number, input_text, input_select, counter, timer, input_button"
     }
+
+
+async def _storage_id(helper_id: str) -> tuple[str, str] | dict[str, Any]:
+    """Resolve "input_boolean.guest_mode" to its type and storage ID."""
+    domain, _, object_id = helper_id.partition(".")
+    if domain not in HELPER_TYPES or not object_id:
+        return {"error": f"helper_id must be like 'input_boolean.name' ({', '.join(HELPER_TYPES)})"}
+    try:
+        entry = await ws_command("config/entity_registry/get", entity_id=helper_id)
+    except Exception:
+        entry = None
+    if not entry or not entry.get("unique_id"):
+        return {
+            "error": f"{helper_id} is not a helper created from the UI: YAML helpers "
+            "cannot be changed here."
+        }
+    return domain, str(entry["unique_id"])
+
+
+@handle_api_errors
+@invalidate_cache(pattern="helpers:*")
+async def create_helper(helper_type: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Create a helper.
+
+    Args:
+        helper_type: One of HELPER_TYPES, e.g. "input_boolean".
+        config: At least "name". Other fields depend on the type: icon; min, max, step,
+            mode, unit_of_measurement (input_number); options (input_select); has_date,
+            has_time (input_datetime); initial, step, minimum, maximum (counter);
+            duration, restore (timer).
+    """
+    if helper_type not in HELPER_TYPES:
+        return {"error": f"helper type must be one of {', '.join(HELPER_TYPES)}"}
+    if not config.get("name"):
+        return {"error": "config.name is required"}
+    return await ws_command(f"{helper_type}/create", **config)
+
+
+@handle_api_errors
+@invalidate_cache(pattern="helpers:*")
+async def update_helper_config(helper_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Change the settings of a helper (name, icon, limits, options...), not its value."""
+    resolved = await _storage_id(helper_id)
+    if isinstance(resolved, dict):
+        return resolved
+    if not config:
+        return {"error": "config is required"}
+    domain, storage_id = resolved
+    return await ws_command(f"{domain}/update", **{f"{domain}_id": storage_id}, **config)
+
+
+@handle_api_errors
+@invalidate_cache(pattern="helpers:*")
+async def delete_helper(helper_id: str) -> dict[str, Any]:
+    """Delete a helper created from the UI."""
+    resolved = await _storage_id(helper_id)
+    if isinstance(resolved, dict):
+        return resolved
+    domain, storage_id = resolved
+    await ws_command(f"{domain}/delete", **{f"{domain}_id": storage_id})
+    return {"status": "deleted", "helper_id": helper_id}

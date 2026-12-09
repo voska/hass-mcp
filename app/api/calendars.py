@@ -10,6 +10,7 @@ from typing import Any, cast
 from app.api.base import BaseAPI
 from app.api.entities import get_entities
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
 
@@ -184,3 +185,66 @@ async def create_calendar_event(
         payload["description"] = description
 
     return await _calendars_api.post(f"/api/calendars/{entity_id}/events", data=payload)
+
+
+RECURRENCE_RANGES = ("", "THISANDFUTURE")
+
+
+@handle_api_errors
+async def delete_calendar_event(
+    entity_id: str,
+    uid: str,
+    recurrence_id: str | None = None,
+    recurrence_range: str | None = None,
+) -> dict[str, Any]:
+    """Delete a calendar event.
+
+    Args:
+        entity_id: The calendar entity.
+        uid: The event's uid, from get_calendar_events.
+        recurrence_id: For one occurrence of a recurring event: its recurrence_id.
+        recurrence_range: "THISANDFUTURE" to delete that occurrence and the following.
+    """
+    if not entity_id.startswith("calendar."):
+        return {"error": "entity_id must be a calendar entity"}
+    if not uid:
+        return {"error": "uid is required"}
+    if recurrence_range and recurrence_range not in RECURRENCE_RANGES:
+        return {"error": "recurrence_range must be 'THISANDFUTURE' or omitted"}
+    await ws_command(
+        "calendar/event/delete",
+        entity_id=entity_id,
+        uid=uid,
+        recurrence_id=recurrence_id,
+        recurrence_range=recurrence_range or None,
+    )
+    return {"status": "deleted", "entity_id": entity_id, "uid": uid}
+
+
+@handle_api_errors
+async def update_calendar_event(
+    entity_id: str,
+    uid: str,
+    event: dict[str, Any],
+    recurrence_id: str | None = None,
+    recurrence_range: str | None = None,
+) -> dict[str, Any]:
+    """Replace a calendar event.
+
+    Args:
+        event: The event as Home Assistant expects it: summary, and either dtstart/dtend
+            (date-times) or start/end; optional description, location, rrule.
+    """
+    if not entity_id.startswith("calendar."):
+        return {"error": "entity_id must be a calendar entity"}
+    if not uid or not event.get("summary"):
+        return {"error": "uid and event.summary are required"}
+    await ws_command(
+        "calendar/event/update",
+        entity_id=entity_id,
+        uid=uid,
+        event=event,
+        recurrence_id=recurrence_id,
+        recurrence_range=recurrence_range or None,
+    )
+    return {"status": "updated", "entity_id": entity_id, "uid": uid}

@@ -24,6 +24,7 @@ logging.disable(logging.CRITICAL)
 from app import config  # noqa: E402
 from app.api import (  # noqa: E402
     areas,
+    assist,
     backups,
     blueprints,
     dashboards,
@@ -34,6 +35,7 @@ from app.api import (  # noqa: E402
     history,
     labels,
     metrics,
+    radios,
     repairs,
     supervisor,
     system,
@@ -42,6 +44,7 @@ from app.api import (  # noqa: E402
     updates,
     zones,
 )
+from app.api import logger as log_levels  # noqa: E402
 from app.api.entities import get_entities  # noqa: E402
 from app.core.readonly import ReadOnlyError  # noqa: E402
 from app.core.websocket import cleanup_websocket, ws_command  # noqa: E402
@@ -142,6 +145,11 @@ async def main() -> int:  # noqa: PLR0915, PLR0912
     await check("system log", repairs.get_system_log(limit=5))
     await check("error log", system.get_hass_error_log(lines=5))
     await check("energy preferences", energy.get_energy_preferences())
+
+    await check("assist pipelines", assist.list_pipelines())
+    await check("themes", log_levels.get_themes())
+    await check("log levels", log_levels.get_log_levels())
+    await check("radio networks", radios.get_radio_info())
 
     # The Supervisor only exists on Home Assistant OS and Supervised installations.
     addons = await supervisor.list_addons()

@@ -159,6 +159,8 @@ register_tool(
 # Register specialized calendar tools (not replaced by unified tools)
 register_tool(mcp, "get_calendar_events", calendars.get_calendar_events_tool)
 register_tool(mcp, "create_calendar_event", calendars.create_calendar_event_tool, WRITE)
+register_tool(mcp, "update_calendar_event", calendars.update_calendar_event_tool, WRITE)
+register_tool(mcp, "delete_calendar_event", calendars.delete_calendar_event_tool, WRITE)
 
 # Register specialized helper tools (update_helper not replaced by unified tools)
 register_tool(mcp, "update_helper", helpers.update_helper_tool, WRITE)
@@ -195,7 +197,14 @@ register_tool(
 register_tool(
     mcp, "manage_todo", platform.manage_todo, write_actions={"action": ["add", "update", "remove"]}
 )
-register_tool(mcp, "manage_hacs", platform.manage_hacs, write_actions={"action": ["download"]})
+register_tool(
+    mcp,
+    "manage_hacs",
+    platform.manage_hacs,
+    write_actions={"action": ["download", "add_repository", "remove_repository"]},
+)
+register_tool(mcp, "get_radio_info", platform.get_radio_info)
+register_tool(mcp, "set_log_level", platform.set_log_level, WRITE)
 register_tool(mcp, "get_camera_snapshot", platform.get_camera_snapshot)
 
 

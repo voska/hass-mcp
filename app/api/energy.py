@@ -23,3 +23,28 @@ async def get_energy_preferences() -> dict[str, Any]:
 async def validate_energy_preferences() -> dict[str, Any]:
     """Check the energy dashboard configuration for problems."""
     return await ws_command("energy/validate")
+
+
+PREFERENCE_KEYS = (
+    "energy_sources",
+    "device_consumption",
+    "device_consumption_water",
+    "device_consumption_gas",
+)
+
+
+@handle_api_errors
+async def save_energy_preferences(preferences: dict[str, Any]) -> dict[str, Any]:
+    """Replace parts of the energy dashboard configuration.
+
+    Args:
+        preferences: One or more of energy_sources, device_consumption,
+            device_consumption_water, device_consumption_gas. Each key given replaces
+            its whole list; the keys left out are kept.
+    """
+    unknown = sorted(set(preferences) - set(PREFERENCE_KEYS))
+    if unknown or not preferences:
+        return {"error": f"Give keys among {PREFERENCE_KEYS}; unknown: {unknown or 'none'}"}
+    if not all(isinstance(value, list) for value in preferences.values()):
+        return {"error": "Each key must hold a list"}
+    return await ws_command("energy/save_prefs", **preferences)

@@ -5,7 +5,8 @@ from typing import Any
 
 from mcp.server.fastmcp import Image
 
-from app.api import camera, dashboards, hacs, supervisor, todo, updates
+from app.api import camera, dashboards, hacs, radios, supervisor, todo, updates
+from app.api import logger as log_levels
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +242,12 @@ async def manage_hacs(
             - "repository": Details of one repository (repository_id)
             - "download": Install or update a repository (repository_id; optional
               version). An integration needs a restart afterwards.
-        repository_id: The numeric ID of the repository, from "list".
+            - "add_repository": Add a custom repository (repository_id = "owner/name"
+              on GitHub; category)
+            - "remove_repository": Remove a repository and what it installed
+              (repository_id)
+        repository_id: The numeric ID of the repository, from "list"; "owner/name" for
+            "add_repository".
         category: For "list": "integration", "plugin", "theme", "template",
             "appdaemon" or "python_script".
         search_query: For "list": text searched in names and descriptions.
@@ -253,12 +259,21 @@ async def manage_hacs(
         return await hacs.get_hacs_info()
     if action == "list":
         return await hacs.list_repositories(category, installed_only, search_query, limit)
-    if action not in ("repository", "download"):
-        return {"error": "Invalid action. Valid: info, list, repository, download"}
+    if action not in ("repository", "download", "add_repository", "remove_repository"):
+        return {
+            "error": "Invalid action. Valid: info, list, repository, download, "
+            "add_repository, remove_repository"
+        }
     if not repository_id:
         return {"error": "repository_id is required"}
+    if action == "add_repository":
+        if not category:
+            return {"error": "category is required to add a repository"}
+        return await hacs.add_repository(repository_id, category)
     if action == "repository":
         return await hacs.get_repository(repository_id)
+    if action == "remove_repository":
+        return await hacs.remove_repository(repository_id)
     return await hacs.download_repository(repository_id, version)
 
 
@@ -275,3 +290,34 @@ async def get_camera_snapshot(entity_id: str) -> Image:
     """
     data, image_format = await camera.get_snapshot(entity_id)
     return Image(data=data, format=image_format)
+
+
+async def get_radio_info(radio: str | None = None, include_devices: bool = False) -> dict[str, Any]:
+    """
+    Get the state of the radio networks: Zigbee (ZHA), Z-Wave JS and Thread. Use it to
+    diagnose devices that drop off or respond slowly.
+
+    Args:
+        radio: "zha", "zwave_js" or "thread". Every configured network when omitted.
+        include_devices: Also list each Zigbee device (link quality, last seen,
+            availability) or Z-Wave node. Can be long.
+
+    Returns:
+        Per network: its settings (channel, PAN ID for Zigbee; controller and driver
+        versions for Z-Wave), the number of devices and which are unavailable or dead.
+    """
+    return await radios.get_radio_info(radio, include_devices)
+
+
+async def set_log_level(logger_name: str, level: str) -> dict[str, Any]:
+    """
+    Set the log level of an integration or a logger until the next restart, for example
+    to debug an integration. Read the current levels with
+    get_system_info(info_type="log_levels") and the log with get_system_data.
+
+    Args:
+        logger_name: An integration ("mqtt") or a logger name
+            ("homeassistant.components.mqtt", "custom_components.foo").
+        level: "debug", "info", "warning", "error", "critical" or "notset".
+    """
+    return await log_levels.set_log_level(logger_name, level)

@@ -20,6 +20,7 @@ WRITE_TOOLS = {
     "call_service_tool",
     "create_automation_from_blueprint_tool",
     "create_calendar_event_tool",
+    "delete_calendar_event_tool",
     "entity_action",
     "import_blueprint_tool",
     "manage_dashboard",
@@ -28,6 +29,8 @@ WRITE_TOOLS = {
     "restart_ha",
     "restore_backup_tool",
     "run_script_tool",
+    "set_log_level",
+    "update_calendar_event_tool",
     "update_helper_tool",
 }
 
@@ -66,7 +69,7 @@ def test_read_only_mode_hides_every_write_tool(normal, read_only):
     assert read_only["summary"]["restricted_actions"] == {
         "manage_addon": {"action": ["restart", "start", "stop", "update"]},
         "manage_events": {"action": ["fire"]},
-        "manage_hacs": {"action": ["download"]},
+        "manage_hacs": {"action": ["add_repository", "download", "remove_repository"]},
         "manage_notifications": {"action": ["send", "test"]},
         "manage_todo": {"action": ["add", "remove", "update"]},
         "manage_updates": {"action": ["clear_skipped", "install", "skip"]},

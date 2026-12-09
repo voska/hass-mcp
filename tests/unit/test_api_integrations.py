@@ -219,18 +219,23 @@ class TestReloadIntegration:
         """Test successful reload of an integration."""
         mock_client = AsyncMock()
         mock_response = MagicMock()
-        mock_response.json.return_value = []
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"require_restart": False}
         mock_response.raise_for_status = MagicMock()
         mock_client.post = AsyncMock(return_value=mock_response)
 
         with patch("app.api.integrations.get_client", return_value=mock_client):
             result = await reload_integration("abc123")
 
-            assert isinstance(result, list)
+            assert result == {
+                "status": "reloaded",
+                "entry_id": "abc123",
+                "require_restart": False,
+            }
             mock_client.post.assert_called_once()
-            call_args = mock_client.post.call_args
-            assert call_args[0][0] == "http://localhost:8123/api/services/config/reload_entry"
-            assert call_args[1]["json"] == {"entry_id": "abc123"}
+            assert mock_client.post.call_args[0][0].endswith(
+                "/api/config/config_entries/entry/abc123/reload"
+            )
 
     @pytest.mark.asyncio
     async def test_reload_integration_http_error(self):

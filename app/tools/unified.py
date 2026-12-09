@@ -13,6 +13,7 @@ from typing import Any
 
 from app.api import (
     areas,
+    assist,
     automations,
     backups,
     blueprints,
@@ -33,6 +34,7 @@ from app.api import (
     labels,
     logbook,
     notifications,
+    radios,
     repairs,
     scenes,
     scripts,
@@ -45,6 +47,7 @@ from app.api import (
     webhooks,
     zones,
 )
+from app.api import logger as log_levels
 from app.api.entities import get_entities, get_entity_history, get_entity_state, summarize_domain
 from app.core.vectordb.description import (  # noqa: PLC0415
     generate_entity_description_batch,
@@ -73,6 +76,8 @@ ITEM_TYPE_MODULES = {
     "entity": entity_registry,
     "category": categories,
     "group": groups,
+    "assist_pipeline": assist,
+    "energy": energy,
 }
 
 # Mapping of item types to their list functions
@@ -101,6 +106,7 @@ LIST_FUNCTIONS = {
     "todo_list": todo.list_todo_lists,
     "camera": camera.list_cameras,
     "hacs_repository": hacs.list_repositories,
+    "assist_pipeline": assist.list_pipelines,
 }
 
 # List functions that answer with a dict, and the key that holds the list.
@@ -132,6 +138,7 @@ GET_FUNCTIONS = {
     "dashboard": dashboards.get_dashboard_config,
     "addon": supervisor.get_addon_info,
     "hacs_repository": hacs.get_repository,
+    "assist_pipeline": assist.get_pipeline,
     "update": None,
     "repair": None,
     "group": None,
@@ -176,6 +183,7 @@ async def list_items(
             - "todo_list": List to-do lists
             - "camera": List cameras
             - "hacs_repository": List installed HACS repositories (domain = category)
+            - "assist_pipeline": List Assist (voice) pipelines
             - "label": List all labels
             - "floor": List all floors
         domain: Optional domain filter (for devices, integrations, blueprints)
@@ -389,6 +397,11 @@ async def _create_item(
         return await backups.create_backup(
             config.get("name"), config.get("password"), config.get("full", True)
         )
+    if item_type == "helper":
+        fields = {k: v for k, v in config.items() if k != "type"}
+        return await helpers.create_helper(str(config.get("type", "")), fields)
+    if item_type == "assist_pipeline":
+        return await assist.create_pipeline(config)
     if item_type == "category":
         return await categories.create_category(
             config.get("scope", "automation"), config.get("name", ""), config.get("icon")
@@ -402,6 +415,10 @@ async def _create_item(
             all_on=config.get("all"),
         )
     return {"error": f"Create action not supported for {item_type}"}
+
+
+async def _update_energy(config: dict[str, Any] | None) -> dict[str, Any]:
+    return await energy.save_energy_preferences(config or {})
 
 
 async def _update_item(
@@ -446,6 +463,10 @@ async def _update_item(
             config.get("icon"),
             config.get("passive"),
         )
+    if item_type == "helper":
+        return await helpers.update_helper_config(item_id, config)
+    if item_type == "assist_pipeline":
+        return await assist.update_pipeline(item_id, config)
     if item_type == "category":
         return await categories.update_category(
             config.get("scope", "automation"), item_id, config.get("name"), config.get("icon")
@@ -491,6 +512,12 @@ async def _delete_item(
         return await tags.delete_tag(item_id)
     if item_type == "backup":
         return await backups.delete_backup(item_id)
+    if item_type == "helper":
+        return await helpers.delete_helper(item_id)
+    if item_type == "assist_pipeline":
+        return await assist.delete_pipeline(item_id)
+    if item_type == "integration":
+        return await integrations.delete_integration(item_id)
     if item_type == "category":
         return await categories.delete_category((config or {}).get("scope", "automation"), item_id)
     if item_type == "group":
@@ -540,6 +567,18 @@ async def manage_item(
             - "tag": create, delete
             - "backup": create (no config: automatic settings; or config: name, password),
               delete
+            - "helper": create (config: type = "input_boolean", "input_number",
+              "input_text", "input_select", "input_datetime", "input_button", "counter",
+              "timer" or "schedule"; name; and the type's own settings), update (settings,
+              not the value: use update_helper for that), delete. item_id is the entity
+              ID, e.g. "input_boolean.guest_mode".
+            - "integration": enable, disable, reload, delete (item_id = entry ID)
+            - "assist_pipeline": create, update, delete, activate (make it the
+              preferred one). config: name, language, conversation_engine, stt_engine,
+              stt_language, tts_engine, tts_language, tts_voice
+            - "energy": update (config: energy_sources, device_consumption,
+              device_consumption_water, device_consumption_gas; each key given replaces
+              its whole list)
             - "category": create, update, delete (config: scope = "automation", "script",
               "scene" or "helpers"; name; icon)
             - "group": create, update, delete (item_id = object ID; config: name, entities,
@@ -576,6 +615,8 @@ async def manage_item(
         if action == "create":
             return await _create_item(item_type, item_id, config)
         if action == "update":
+            if item_type == "energy":
+                return await _update_energy(config)
             return await _update_item(item_type, item_id, config)
         if action == "delete":
             return await _delete_item(item_type, item_id, config)
@@ -589,6 +630,8 @@ async def manage_item(
                 return await entity_registry.update_entity(item_id, {"disabled_by": None})
             if item_type == "device":
                 return await entity_registry.update_device(item_id, {"disabled_by": None})
+            if item_type == "integration":
+                return await integrations.set_integration_enabled(item_id, True)
             return {"error": f"Enable action not supported for {item_type}"}
 
         if action == "disable":
@@ -600,6 +643,8 @@ async def manage_item(
                 return await entity_registry.update_entity(item_id, {"disabled_by": "user"})
             if item_type == "device":
                 return await entity_registry.update_device(item_id, {"disabled_by": "user"})
+            if item_type == "integration":
+                return await integrations.set_integration_enabled(item_id, False)
             return {"error": f"Disable action not supported for {item_type}"}
 
         if action == "trigger":
@@ -614,6 +659,8 @@ async def manage_item(
                 return {"error": "item_id is required for activate action"}
             if item_type == "scene":
                 return await scenes.activate_scene(item_id)
+            if item_type == "assist_pipeline":
+                return await assist.set_preferred_pipeline(item_id)
             return {"error": f"Activate action not supported for {item_type}"}
 
         if action == "reload":
@@ -621,6 +668,10 @@ async def manage_item(
                 return await scripts.reload_scripts()
             if item_type == "scene":
                 return await scenes.reload_scenes()
+            if item_type == "integration":
+                if not item_id:
+                    return {"error": "item_id (the entry ID) is required to reload an integration"}
+                return await integrations.reload_integration(item_id)
             return {"error": f"Reload action not supported for {item_type}"}
 
         return {
@@ -1126,6 +1177,9 @@ async def get_system_info(info_type: str) -> dict[str, Any] | str | list[str]:
             - "repairs": Repair issues Home Assistant reports
             - "updates": Pending updates (core, OS, add-ons, devices, HACS)
             - "energy": Energy dashboard configuration (sources, tracked devices)
+            - "themes": Frontend themes and the default ones
+            - "log_levels": Integrations whose log level was changed
+            - "radios": State of the Zigbee (ZHA), Z-Wave and Thread networks
             - "supervisor", "host", "os", "core", "resolution", "network": Supervisor
               information (Home Assistant OS only): versions, disk space, hardware,
               unhealthy/unsupported reasons
@@ -1162,11 +1216,17 @@ async def get_system_info(info_type: str) -> dict[str, Any] | str | list[str]:
             return await updates.list_updates()
         if info_type == "energy":
             return await energy.get_energy_preferences()
+        if info_type == "themes":
+            return await log_levels.get_themes()
+        if info_type == "log_levels":
+            return await log_levels.get_log_levels()
+        if info_type == "radios":
+            return await radios.get_radio_info()
         if info_type in supervisor.INFO_ENDPOINTS:
             return await supervisor.get_supervisor_info(info_type)
         return {
             "error": f"Invalid info_type: {info_type}. Valid types: version, overview, health, "
-            "config, check_config, components, repairs, updates, energy, "
+            "config, check_config, components, repairs, updates, energy, themes, log_levels, radios, "
             f"{', '.join(supervisor.INFO_ENDPOINTS)}"
         }
 
