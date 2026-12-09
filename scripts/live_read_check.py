@@ -24,16 +24,22 @@ logging.disable(logging.CRITICAL)
 from app import config  # noqa: E402
 from app.api import (  # noqa: E402
     areas,
+    backups,
     blueprints,
+    dashboards,
     devices,
+    energy,
     entity_registry,
     floors,
     history,
     labels,
     metrics,
+    repairs,
+    supervisor,
     system,
     tags,
     traces,
+    updates,
     zones,
 )
 from app.api.entities import get_entities  # noqa: E402
@@ -125,6 +131,29 @@ async def main() -> int:  # noqa: PLR0915, PLR0912
     else:
         if automations:
             await check("automation traces", traces.list_traces(automations[0]))
+
+    # Dashboards, backups, updates, repairs, logs, energy.
+    await check("dashboards", dashboards.list_dashboards())
+    await check("default dashboard", dashboards.get_dashboard_config())
+    await check("dashboard resources", dashboards.list_resources())
+    await check("backups", backups.list_backups())
+    await check("updates", updates.list_updates())
+    await check("repairs", repairs.list_repairs())
+    await check("system log", repairs.get_system_log(limit=5))
+    await check("error log", system.get_hass_error_log(lines=5))
+    await check("energy preferences", energy.get_energy_preferences())
+
+    # The Supervisor only exists on Home Assistant OS and Supervised installations.
+    addons = await supervisor.list_addons()
+    if addons and "error" in addons[0]:
+        results.append(("supervisor", True, f"skipped: {addons[0]['error'][:60]}"))
+    else:
+        results.append(("add-ons", True, describe(addons)))
+        await check("host information", supervisor.get_supervisor_info("host"))
+        started = next((a["slug"] for a in addons if a.get("state") == "started"), None)
+        if started:
+            await check("add-on details", supervisor.get_addon_info(started))
+            await check("add-on logs", supervisor.get_addon_logs(started, 5))
 
     await cleanup_websocket()
 

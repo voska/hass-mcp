@@ -24,7 +24,7 @@ Two independent layers apply:
 `entity_action`, `manage_item`, `call_service_tool`, `call_service_simple_tool`,
 `run_script_tool`, `reload_integration_tool`, `restart_ha`, `import_blueprint_tool`,
 `create_automation_from_blueprint_tool`, `create_calendar_event_tool`,
-`update_helper_tool`, `restore_backup_tool`.
+`update_helper_tool`, `restore_backup_tool`, `manage_dashboard`.
 
 ### Restricted actions
 
@@ -33,6 +33,10 @@ Two independent layers apply:
 | `manage_events` | `action="fire"` |
 | `manage_notifications` | `action="send"`, `action="test"` |
 | `manage_webhooks` | `action="test"` |
+| `manage_addon` | `action="start"`, `"stop"`, `"restart"`, `"update"` |
+| `manage_updates` | `action="install"`, `"skip"`, `"clear_skipped"` |
+| `manage_todo` | `action="add"`, `"update"`, `"remove"` |
+| `manage_hacs` | `action="download"` |
 
 ### What still works
 

@@ -22,6 +22,7 @@ WRITE_TOOLS = {
     "create_calendar_event_tool",
     "entity_action",
     "import_blueprint_tool",
+    "manage_dashboard",
     "manage_item",
     "reload_integration_tool",
     "restart_ha",
@@ -63,8 +64,12 @@ def test_read_only_mode_hides_every_write_tool(normal, read_only):
     assert exposed == set(normal["tools"]) - WRITE_TOOLS
     assert read_only["summary"]["read_only"] is True
     assert read_only["summary"]["restricted_actions"] == {
+        "manage_addon": {"action": ["restart", "start", "stop", "update"]},
         "manage_events": {"action": ["fire"]},
+        "manage_hacs": {"action": ["download"]},
         "manage_notifications": {"action": ["send", "test"]},
+        "manage_todo": {"action": ["add", "remove", "update"]},
+        "manage_updates": {"action": ["clear_skipped", "install", "skip"]},
         "manage_webhooks": {"action": ["test"]},
     }
 

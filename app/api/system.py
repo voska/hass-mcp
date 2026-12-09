@@ -5,6 +5,7 @@ This module provides functions for interacting with Home Assistant system inform
 
 import logging
 import re
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from app.api.entities import filter_fields
@@ -44,6 +45,32 @@ async def get_hass_version() -> str:
 
 
 # NOTE: This function is explicitly excluded from caching (US-006)
+async def _system_log_text() -> str | None:
+    """Render the structured system log as log lines, oldest first; None if unavailable."""
+    try:
+        entries = await ws_command("system_log/list") or []
+    except Exception as e:
+        logger.warning(f"System log not available: {e}")
+        return None
+    lines = []
+    for entry in sorted(entries, key=lambda e: e.get("timestamp") or 0):
+        stamp = datetime.fromtimestamp(entry.get("timestamp") or 0, UTC).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        logger_name = str(entry.get("name", ""))
+        integration = ""
+        parts = logger_name.split(".")
+        if "components" in parts[:-1]:
+            integration = f" [{parts[parts.index('components') + 1]}]"
+        message = " | ".join(str(m) for m in entry.get("message") or [])
+        count = entry.get("count") or 1
+        repeated = f" (x{count})" if count > 1 else ""
+        lines.append(
+            f"{stamp} {entry.get('level')} ({logger_name}){integration} {message}{repeated}"
+        )
+    return "\n".join(lines)
+
+
 # Error logs are highly dynamic and time-sensitive, so they should not be cached
 @handle_api_errors
 async def get_hass_error_log(
@@ -99,9 +126,15 @@ async def get_hass_error_log(
         client = await get_client()
         response = await client.get(url, headers=headers, timeout=30.0)
 
-        if response.status_code == 200:
-            log_text = response.text
+        log_text: str | None = response.text if response.status_code == 200 else None
+        source = "error_log"
+        if response.status_code == 404:
+            # Recent Home Assistant versions no longer serve the log file: rebuild the
+            # same text from the structured system log.
+            log_text = await _system_log_text()
+            source = "system_log"
 
+        if log_text is not None:
             # Apply filters (AND semantics)
             filters_applied: dict[str, str | int] = {}
             filtered = True
@@ -152,6 +185,7 @@ async def get_hass_error_log(
                 "warning_count": warning_count,
                 "total_lines": total_lines,
                 "integration_mentions": integration_mentions,
+                "source": source,
             }
 
             if filtered:

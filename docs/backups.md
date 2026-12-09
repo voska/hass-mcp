@@ -1,91 +1,45 @@
-# Backups Tools
+# Backups
 
-Manage Home Assistant backups via the Supervisor API.
+Backups go through Home Assistant's own backup manager, so they work on every
+installation type and see every location you configured (local disk, network storage,
+Home Assistant Cloud).
 
-## Available Tools
-
-### `list_backups`
-
-List all available backups.
-
-**Example Usage:**
-```
-User: "Show me my Home Assistant backups"
-Claude: [Uses list_backups]
-✅ Backups:
-- 2025-01-15 12:00 (Full Backup) - 2.3 GB
-- 2025-01-14 12:00 (Full Backup) - 2.3 GB
-...
-```
-
-### `create_backup`
-
-Create a new backup.
-
-**Parameters:**
-- `name` (optional): Backup name
-- `password` (optional): Backup password
-- `addons` (optional): Include addons
-- `folders` (optional): Include folders
-
-**Example Usage:**
-```
-User: "Create a backup of my Home Assistant instance"
-Claude: [Uses create_backup]
-✅ Backup created successfully:
-   Name: backup_2025-01-15
-   Size: 2.3 GB
-```
-
-### `restore_backup`
-
-Restore a backup.
-
-**Parameters:**
-- `slug` (required): Backup slug/ID
-
-**Example Usage:**
-```
-User: "Restore backup from yesterday"
-Claude: [Uses restore_backup]
-⚠️ Restoring backup... This may take several minutes.
-```
-
-### `delete_backup`
-
-Delete a backup.
-
-**Parameters:**
-- `slug` (required): Backup slug/ID
-
-**Example Usage:**
-```
-User: "Delete the backup from last week"
-Claude: [Uses delete_backup]
-✅ Backup deleted successfully
-```
-
-## Use Cases
-
-### Backup Management
+## Listing
 
 ```
-"List all my backups"
-"Create a new backup"
-"Delete old backups"
+list_items(item_type="backup")
 ```
 
-### Restore Operations
+Each backup has its `backup_id`, name, date, size, the locations it is stored in,
+whether it is password protected, and what it contains. `get_item(item_type="backup",
+item_id=...)` returns the full details, add-on by add-on.
+
+## Creating
 
 ```
-"Restore the backup from yesterday"
-"Show me available backups to restore"
+manage_item(action="create", item_type="backup")
 ```
 
-## Important Notes
+Without a configuration, the backup uses the automatic backup settings of Home
+Assistant: what is included, where it is stored, and the encryption key. This is the
+recommended way.
 
-⚠️ **Restoring a backup will replace your current Home Assistant configuration and may take several minutes.**
+```
+manage_item(action="create", item_type="backup", config={"name": "Before update", "password": "..."})
+```
 
-- Always create a backup before making major changes
-- Verify backup integrity before restoring
-- Restore operations require Supervisor API access
+With a name, a complete backup is written to the local disk. The call returns a job ID:
+the backup runs in the background.
+
+## Deleting and restoring
+
+```
+manage_item(action="delete", item_type="backup", item_id="<backup_id>")
+restore_backup_tool(backup_slug="<backup_id>", password="...")
+```
+
+!!! danger "Restoring replaces the running system"
+    Home Assistant restarts and its configuration and history are replaced by the
+    backup's. There is no undo.
+
+None of the writing actions are available in [read-only mode](read-only.md).

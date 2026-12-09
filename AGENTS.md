@@ -34,7 +34,7 @@ This document provides comprehensive guidance for AI coding agents working on th
 
 ### Project Statistics
 
-- **33 unified tools** (consolidated from 92 specialized tools)
+- **46 tools** (unified tools consolidated from 92 specialized ones, plus history, metrics, traces, dashboards, add-ons, updates, to-do, HACS, camera)
 - **20+ categories** (entities, automations, devices, areas, etc.)
 - **3-layer architecture** (Core, API, Tools)
 - **>80% test coverage** requirement
@@ -83,6 +83,9 @@ hass-mcp/
 │   │
 │   ├── core/               # Core infrastructure layer
 │   │   ├── client.py       # HTTP client management (get_client())
+│   │   ├── websocket.py    # WebSocket client (ws_command()) - registries, traces, dashboards
+│   │   ├── readonly.py     # Read-only mode: transport-level allowlist of reads
+│   │   ├── registry.py     # register_tool(): READ/WRITE classification of every tool
 │   │   ├── decorators.py   # async_handler, error decorators
 │   │   ├── errors.py       # Error handling utilities
 │   │   ├── types.py        # Shared type definitions
@@ -352,18 +355,32 @@ async def create_item_tool(config: dict) -> dict:
 
 ### 3. Server Registration Pattern
 
-Register tools in `app/server.py`:
+Register tools in `app/server.py` with `register_tool`, never with `mcp.tool()` directly:
+it records whether the tool writes, which is what read-only mode relies on.
 
 ```python
 # In app/server.py
-
-# Import the tools module
+from app.core.registry import WRITE, register_tool
 from app.tools import my_domain
 
-# Register tools with MCP
-mcp.tool()(async_handler("get_my_domain_items")(my_domain.get_items_tool))
-mcp.tool()(async_handler("create_my_domain_item")(my_domain.create_item_tool))
+register_tool(mcp, "get_my_domain_items", my_domain.get_items_tool)            # reads
+register_tool(mcp, "create_my_domain_item", my_domain.create_item_tool, WRITE)  # writes
+# A tool that mixes both: name the values of the parameter that write.
+register_tool(mcp, "manage_thing", my_domain.manage_thing, write_actions={"action": ["add"]})
 ```
+
+### 3b. Read-Only Mode and the WebSocket API
+
+- Many Home Assistant features have no REST endpoint (registries, dashboards, traces,
+  backups, repairs, Supervisor). Use `ws_command("config/area_registry/list")` from
+  `app.core.websocket`. Do not invent `/api/config/...` REST paths.
+- With `HASS_MCP_READ_ONLY=true` every HTTP request and WebSocket command is checked
+  against an allowlist in `app/core/readonly.py`. **A new read command must be added to
+  that allowlist**, or it is refused. Never add a command that changes anything.
+- In unit tests use the `fake_ws` fixture (`tests/conftest.py`).
+- `scripts/live_read_check.py` exercises every read path against a real instance with
+  read-only mode forced on. Extend it when adding a read. Never test writes against a
+  real instance without the owner's explicit agreement.
 
 ### 4. Caching Pattern
 
