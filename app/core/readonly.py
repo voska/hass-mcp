@@ -98,6 +98,8 @@ _SAFE_WS_COMMANDS = frozenset(
         "backup/info",
         "backup/details",
         "backup/config/info",
+        "backup/agents/info",
+        "system_log/list",
         "tag/list",
         "zone/list",
         "person/list",

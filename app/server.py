@@ -64,6 +64,7 @@ from app.tools import (
     logbook,
     metrics,
     notifications,
+    platform,
     query_processing,
     scenes,
     scripts,
@@ -175,6 +176,27 @@ register_tool(mcp, "restore_backup", backups.restore_backup_tool, WRITE)
 register_tool(mcp, "get_history", history.get_history)
 register_tool(mcp, "get_metrics", metrics.get_metrics)
 register_tool(mcp, "get_traces", traces.get_traces)
+
+# Dashboards, Supervisor, updates, to-do lists, HACS, cameras
+register_tool(mcp, "get_dashboard", platform.get_dashboard)
+register_tool(mcp, "manage_dashboard", platform.manage_dashboard, WRITE)
+register_tool(
+    mcp,
+    "manage_addon",
+    platform.manage_addon,
+    write_actions={"action": ["start", "stop", "restart", "update"]},
+)
+register_tool(
+    mcp,
+    "manage_updates",
+    platform.manage_updates,
+    write_actions={"action": ["install", "skip", "clear_skipped"]},
+)
+register_tool(
+    mcp, "manage_todo", platform.manage_todo, write_actions={"action": ["add", "update", "remove"]}
+)
+register_tool(mcp, "manage_hacs", platform.manage_hacs, write_actions={"action": ["download"]})
+register_tool(mcp, "get_camera_snapshot", platform.get_camera_snapshot)
 
 
 async def get_server_mode() -> dict:

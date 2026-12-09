@@ -17,21 +17,31 @@ from app.api import (
     backups,
     blueprints,
     calendars,
+    camera,
+    categories,
+    dashboards,
     devices,
     diagnostics,
+    energy,
     entity_registry,
     events,
     floors,
+    groups,
+    hacs,
     helpers,
     integrations,
     labels,
     logbook,
     notifications,
+    repairs,
     scenes,
     scripts,
     statistics,
+    supervisor,
     system,
     tags,
+    todo,
+    updates,
     webhooks,
     zones,
 )
@@ -61,6 +71,8 @@ ITEM_TYPE_MODULES = {
     "label": labels,
     "floor": floors,
     "entity": entity_registry,
+    "category": categories,
+    "group": groups,
 }
 
 # Mapping of item types to their list functions
@@ -79,6 +91,24 @@ LIST_FUNCTIONS = {
     "backup": backups.list_backups,
     "label": labels.get_labels,
     "floor": floors.get_floors,
+    "dashboard": dashboards.list_dashboards,
+    "dashboard_resource": dashboards.list_resources,
+    "addon": supervisor.list_addons,
+    "update": updates.list_updates,
+    "repair": repairs.list_repairs,
+    "category": categories.list_categories,
+    "group": groups.list_groups,
+    "todo_list": todo.list_todo_lists,
+    "camera": camera.list_cameras,
+    "hacs_repository": hacs.list_repositories,
+}
+
+# List functions that answer with a dict, and the key that holds the list.
+LIST_RESULT_KEYS = {
+    "backup": "backups",
+    "update": "updates",
+    "repair": "issues",
+    "hacs_repository": "repositories",
 }
 
 # Mapping of item types to their get functions
@@ -96,9 +126,18 @@ GET_FUNCTIONS = {
     "tag": None,  # No get_tag function, will find from list
     "helper": helpers.get_helper,
     "calendar": None,  # No get_calendar function, will find from list
-    "backup": None,  # No get_backup function, will find from list
+    "backup": backups.get_backup,
     "label": labels.get_label,
     "floor": floors.get_floor,
+    "dashboard": dashboards.get_dashboard_config,
+    "addon": supervisor.get_addon_info,
+    "hacs_repository": hacs.get_repository,
+    "update": None,
+    "repair": None,
+    "group": None,
+    "todo_list": None,
+    "camera": None,
+    "dashboard_resource": None,
 }
 
 
@@ -128,6 +167,15 @@ async def list_items(
             - "helper": List all helpers (optionally filtered by helper_type)
             - "calendar": List all calendars
             - "backup": List all backups
+            - "dashboard": List dashboards; "dashboard_resource": custom cards
+            - "addon": List installed add-ons (Home Assistant OS)
+            - "update": List pending updates
+            - "repair": List repair issues
+            - "category": List categories (domain = scope: automation, script, scene, helpers)
+            - "group": List groups and their members
+            - "todo_list": List to-do lists
+            - "camera": List cameras
+            - "hacs_repository": List installed HACS repositories (domain = category)
             - "label": List all labels
             - "floor": List all floors
         domain: Optional domain filter (for devices, integrations, blueprints)
@@ -162,12 +210,16 @@ async def list_items(
             result = await list_func(domain=domain)
         elif item_type == "helper":
             result = await list_func(helper_type=domain)  # domain is used as helper_type
-        elif item_type == "backup":
-            # backups.list_backups returns a dict with 'backups' key
-            backup_result = await list_func()
-            result = backup_result.get("backups", []) if isinstance(backup_result, dict) else []
+        elif item_type == "category":
+            result = await list_func(domain or "automation")
+        elif item_type == "hacs_repository":
+            result = await list_func(category=domain, limit=limit or 500)
         else:
             result = await list_func()
+        if item_type in LIST_RESULT_KEYS and isinstance(result, dict):
+            if "error" in result:
+                return result
+            result = result.get(LIST_RESULT_KEYS[item_type], [])
 
         # Apply search filter if provided
         if search_query and isinstance(result, list):
@@ -247,9 +299,13 @@ async def get_item(item_type: str, item_id: str) -> dict[str, Any]:
                 items = await list_func(domain=None)
             elif item_type == "helper":
                 items = await list_func(helper_type=None)
-            elif item_type == "backup":
-                backup_result = await list_func()
-                items = backup_result.get("backups", []) if isinstance(backup_result, dict) else []
+            elif item_type in LIST_RESULT_KEYS:
+                listing = await list_func()
+                items = (
+                    listing.get(LIST_RESULT_KEYS[item_type], [])
+                    if isinstance(listing, dict)
+                    else []
+                )
             else:
                 items = await list_func()
 
@@ -265,6 +321,8 @@ async def get_item(item_type: str, item_id: str) -> dict[str, Any]:
                         or item.get("slug") == item_id
                         or item.get("area_id") == item_id
                         or item.get("zone_id") == item_id
+                        or item.get("entity_id") == item_id
+                        or item.get("issue_id") == item_id
                     ):
                         return item
                 return {"error": f"{item_type} item '{item_id}' not found"}
@@ -279,6 +337,8 @@ async def _create_item(
     item_type: str, item_id: str | None, config: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Handle manage_item(action="create")."""
+    if item_type == "backup" and not config:
+        return await backups.create_backup()
     if not config:
         return {"error": "config is required for create action"}
     if item_type == "automation":
@@ -327,7 +387,19 @@ async def _create_item(
         return await tags.create_tag(config.get("tag_id", ""), config.get("name", ""))
     if item_type == "backup":
         return await backups.create_backup(
-            config.get("name", ""), config.get("password"), config.get("full", True)
+            config.get("name"), config.get("password"), config.get("full", True)
+        )
+    if item_type == "category":
+        return await categories.create_category(
+            config.get("scope", "automation"), config.get("name", ""), config.get("icon")
+        )
+    if item_type == "group":
+        return await groups.set_group(
+            item_id or config.get("object_id", ""),
+            config.get("name"),
+            config.get("entities"),
+            icon=config.get("icon"),
+            all_on=config.get("all"),
         )
     return {"error": f"Create action not supported for {item_type}"}
 
@@ -374,6 +446,20 @@ async def _update_item(
             config.get("icon"),
             config.get("passive"),
         )
+    if item_type == "category":
+        return await categories.update_category(
+            config.get("scope", "automation"), item_id, config.get("name"), config.get("icon")
+        )
+    if item_type == "group":
+        return await groups.set_group(
+            item_id,
+            config.get("name"),
+            config.get("entities"),
+            config.get("add_entities"),
+            config.get("remove_entities"),
+            config.get("icon"),
+            config.get("all"),
+        )
     return {"error": f"Update action not supported for {item_type}"}
 
 
@@ -405,6 +491,10 @@ async def _delete_item(
         return await tags.delete_tag(item_id)
     if item_type == "backup":
         return await backups.delete_backup(item_id)
+    if item_type == "category":
+        return await categories.delete_category((config or {}).get("scope", "automation"), item_id)
+    if item_type == "group":
+        return await groups.remove_group(item_id)
     return {"error": f"Delete action not supported for {item_type}"}
 
 
@@ -448,7 +538,12 @@ async def manage_item(
             - "device": update, delete, enable, disable. Update config: name_by_user,
               area_id, labels.
             - "tag": create, delete
-            - "backup": create, delete
+            - "backup": create (no config: automatic settings; or config: name, password),
+              delete
+            - "category": create, update, delete (config: scope = "automation", "script",
+              "scene" or "helpers"; name; icon)
+            - "group": create, update, delete (item_id = object ID; config: name, entities,
+              add_entities, remove_entities, icon, all)
         item_id: Item ID (required for most actions except create and reload)
         config: Configuration dictionary (required for create/update)
 
@@ -1028,6 +1123,12 @@ async def get_system_info(info_type: str) -> dict[str, Any] | str | list[str]:
             - "config": Get core configuration
             - "check_config": Validate configuration.yaml without restarting
             - "components": Get list of loaded components/integrations
+            - "repairs": Repair issues Home Assistant reports
+            - "updates": Pending updates (core, OS, add-ons, devices, HACS)
+            - "energy": Energy dashboard configuration (sources, tracked devices)
+            - "supervisor", "host", "os", "core", "resolution", "network": Supervisor
+              information (Home Assistant OS only): versions, disk space, hardware,
+              unhealthy/unsupported reasons
 
     Returns:
         System information dictionary, version string, or list of components
@@ -1055,8 +1156,18 @@ async def get_system_info(info_type: str) -> dict[str, Any] | str | list[str]:
             return await system.check_configuration()
         if info_type == "components":
             return await system.get_components()
+        if info_type == "repairs":
+            return await repairs.list_repairs()
+        if info_type == "updates":
+            return await updates.list_updates()
+        if info_type == "energy":
+            return await energy.get_energy_preferences()
+        if info_type in supervisor.INFO_ENDPOINTS:
+            return await supervisor.get_supervisor_info(info_type)
         return {
-            "error": f"Invalid info_type: {info_type}. Valid types: version, overview, health, config, check_config, components"
+            "error": f"Invalid info_type: {info_type}. Valid types: version, overview, health, "
+            "config, check_config, components, repairs, updates, energy, "
+            f"{', '.join(supervisor.INFO_ENDPOINTS)}"
         }
 
     except Exception as e:
@@ -1094,6 +1205,8 @@ async def get_system_data(
 
     Examples:
         data_type="error_log" - Get full error log
+        data_type="system_log" - Errors and warnings logged since start, grouped, with
+            counts and tracebacks
         data_type="error_log", level="ERROR" - Get only errors
         data_type="error_log", integration="mqtt" - Filter by integration
         data_type="error_log", level="ERROR", integration="hue", lines=50 - Combined filters
@@ -1108,6 +1221,10 @@ async def get_system_data(
             return await system.get_hass_error_log(
                 level=level, integration=integration, search_term=search_term, lines=lines
             )
+        if data_type == "system_log":
+            return await repairs.get_system_log(
+                level=level, integration=integration, search_term=search_term, limit=lines or 50
+            )
         if data_type == "cache_statistics":
             return await system.get_cache_statistics()
         if data_type == "history":
@@ -1120,7 +1237,7 @@ async def get_system_data(
                 return {"error": "domain is required for domain_summary data type"}
             return await summarize_domain(domain)
         return {
-            "error": f"Invalid data_type: {data_type}. Valid types: error_log, cache_statistics, history, domain_summary"
+            "error": f"Invalid data_type: {data_type}. Valid types: error_log, system_log, cache_statistics, history, domain_summary"
         }
 
     except Exception as e:
@@ -1165,7 +1282,7 @@ async def get_item_summary(item_type: str, item_id: str | None = None) -> dict[s
 
     Args:
         item_type: Type of item. Options:
-            - "device": Get device statistics (requires item_id)
+            - "device": Statistics over all devices, or one device's details with item_id
             - "area": Get area summary (item_id optional, returns all areas if None)
         item_id: Optional item ID (device_id for "device", area_id for "area")
 
@@ -1181,9 +1298,8 @@ async def get_item_summary(item_type: str, item_id: str | None = None) -> dict[s
 
     try:
         if item_type == "device":
-            if not item_id:
-                return {"error": "item_id is required for device statistics"}
-            # get_device_statistics doesn't take device_id, it returns all device stats
+            if item_id:
+                return await devices.get_device_details(item_id)
             return await devices.get_device_statistics()
         if item_type == "area":
             # get_area_summary returns all areas summary

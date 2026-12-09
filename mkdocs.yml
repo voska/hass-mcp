@@ -74,6 +74,7 @@ nav:
     - Webhooks: webhooks.md
     - Tags: tags.md
     - Backups: backups.md
+    - Dashboards, Add-ons & Updates: dashboards-platform.md
     - Blueprints: blueprints.md
     - Zones: zones.md
     - Events: events.md
