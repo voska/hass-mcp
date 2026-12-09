@@ -34,6 +34,29 @@ Hass-MCP provides a Model Context Protocol server that enables AI assistants to 
 2. **API Layer** (`app/api/`): Business logic for interacting with Home Assistant (entities, automations, system, etc.)
 3. **Tools Layer** (`app/tools/`): Thin MCP tool wrappers that register with the MCP server
 
+## Read-Only Mode
+
+To connect an assistant to a production Home Assistant without letting it change anything:
+
+```bash
+export HASS_MCP_READ_ONLY=true
+```
+
+Tools that write are hidden, and every write is refused before it leaves the server. See
+[Read-Only Mode](docs/read-only.md).
+
+## Long-Term Data
+
+`get_history` reads the past values of an entity from the right source for the range: raw
+history for the last days, then the recorder's long-term statistics, or VictoriaMetrics
+when Home Assistant exports to it:
+
+```bash
+export VM_URL=http://homeassistant.local:8428
+```
+
+See [History & Long-Term Data](docs/history-metrics.md).
+
 ## Caching System
 
 Hass-MCP includes a comprehensive caching system to reduce API calls to Home Assistant and improve response times. The cache is designed to be transparent and automatically handles caching, expiration, and invalidation.
