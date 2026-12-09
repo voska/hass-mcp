@@ -81,11 +81,11 @@ def _redact(value: Any, key: str = "", sensitive: bool = False) -> Any:
         }
     if isinstance(value, list):
         return [_redact(item, key, sensitive) for item in value]
-    if isinstance(value, str) and _ASSIGNMENT.match(value):
-        # "API_TOKEN=abc" style entries.
-        return f"{value.split('=', 1)[0]}=<redacted>"
     if sensitive and value not in (None, "", False, True):
         return "<redacted>"
+    if isinstance(value, str) and _ASSIGNMENT.match(value):
+        # "API_TOKEN=abc" style entries outside a credential key: keep the name.
+        return f"{value.split('=', 1)[0]}=<redacted>"
     return value
 
 

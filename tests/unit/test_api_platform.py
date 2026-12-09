@@ -277,6 +277,13 @@ class TestSupervisor:
             "host": "broker.local",
         }
 
+    def test_nothing_survives_under_a_credential_key(self):
+        """A password that itself looks like NAME=value must not keep its first half."""
+        assert supervisor._redact({"password": "mykey=hunter2", "port": 1}) == {
+            "password": "<redacted>",
+            "port": 1,
+        }
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("slug", ["", "../core/stop", "a/b", "A B", "x?y"])
     async def test_slug_is_validated(self, ws, slug):
