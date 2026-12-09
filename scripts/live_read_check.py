@@ -1,0 +1,133 @@
+#!/usr/bin/env python
+"""Exercise every read path against a real Home Assistant, without writing anything.
+
+Read-only mode is forced on before the application is imported, so a mistake in this
+script or in the code cannot change the instance: any write is refused before it is sent.
+
+Usage:
+    HA_URL=http://homeassistant.local:8123 HA_TOKEN=... uv run python scripts/live_read_check.py
+    # optional: VM_URL=http://homeassistant.local:8428
+
+Exit code 0 when every check passes.
+"""
+
+import asyncio
+import logging
+import os
+import sys
+
+os.environ["HASS_MCP_READ_ONLY"] = "true"
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+logging.disable(logging.CRITICAL)
+
+from app import config  # noqa: E402
+from app.api import (  # noqa: E402
+    areas,
+    blueprints,
+    devices,
+    entity_registry,
+    floors,
+    history,
+    labels,
+    metrics,
+    system,
+    tags,
+    traces,
+    zones,
+)
+from app.api.entities import get_entities  # noqa: E402
+from app.core.readonly import ReadOnlyError  # noqa: E402
+from app.core.websocket import cleanup_websocket, ws_command  # noqa: E402
+from app.tools.history import get_history  # noqa: E402
+
+
+def describe(value: object) -> str:
+    """Summarise a result without printing its content."""
+    if isinstance(value, list):
+        return f"{len(value)} items"
+    if isinstance(value, dict):
+        return f"keys: {', '.join(list(value)[:6])}"
+    return type(value).__name__
+
+
+def failed(value: object) -> str | None:
+    """Return the error carried by a result, if any."""
+    if isinstance(value, dict) and "error" in value:
+        return str(value["error"])
+    if isinstance(value, list) and value and isinstance(value[0], dict) and "error" in value[0]:
+        return str(value[0]["error"])
+    return None
+
+
+async def main() -> int:  # noqa: PLR0915
+    if not config.READ_ONLY:
+        print("Read-only mode is not on; refusing to run.")
+        return 2
+
+    results: list[tuple[str, bool, str]] = []
+
+    async def check(name: str, call) -> object:
+        try:
+            value = await call
+            error = failed(value)
+            results.append((name, error is None, error or describe(value)))
+            return None if error else value
+        except Exception as e:
+            results.append((name, False, f"{type(e).__name__}: {e}"))
+            return None
+
+    # The guard itself: a write must be refused before anything is sent.
+    try:
+        await ws_command("config/area_registry/create", name="hass-mcp live check")
+        results.append(("read-only guard refuses a write", False, "the write was sent"))
+    except ReadOnlyError:
+        results.append(("read-only guard refuses a write", True, "refused"))
+
+    entities = await check("states", get_entities(lean=True))
+    area_list = await check("areas", areas.get_areas())
+    await check("floors", floors.get_floors())
+    await check("labels", labels.get_labels())
+    await check("zones", zones.list_zones())
+    await check("tags", tags.list_tags())
+    await check("blueprints", blueprints.list_blueprints())
+    device_list = await check("devices", devices.get_devices())
+    await check("device statistics", devices.get_device_statistics())
+    await check("entity registry", entity_registry.list_entity_registry())
+    await check("area summary", areas.get_area_summary())
+    await check("system health", system.get_system_health())
+    await check("statistic ids", history.list_statistic_ids())
+
+    if area_list:
+        area_id = area_list[0]["area_id"]
+        await check(f"entities in area {area_id}", areas.get_area_entities(area_id))
+    if device_list:
+        await check("device details", devices.get_device_details(device_list[0]["id"]))
+
+    entity_ids = [e.get("entity_id", "") for e in entities or []]
+    sensor = next((e for e in entity_ids if e.startswith("sensor.")), None)
+    automation = next((e for e in entity_ids if e.startswith("automation.")), None)
+    if sensor:
+        await check("entity registry entry", entity_registry.get_entity_registry_entry(sensor))
+        await check("history 24h", get_history(sensor, "24h"))
+        await check("statistics 30d", get_history(sensor, "30d", source="statistics"))
+        if metrics.is_configured():
+            await check("metrics 1y", get_history(sensor, "1y", source="metrics"))
+    if automation:
+        runs = await check("automation traces", traces.list_traces(automation))
+        if runs and runs.get("runs"):
+            run_id = runs["runs"][0]["run_id"]
+            await check("automation trace detail", traces.get_trace(automation, run_id))
+
+    await cleanup_websocket()
+
+    width = max(len(name) for name, _, _ in results)
+    for name, ok, detail in results:
+        print(f"{'PASS' if ok else 'FAIL'}  {name.ljust(width)}  {detail[:110]}")
+    failures = sum(1 for _, ok, _ in results if not ok)
+    print(f"\n{len(results) - failures} passed, {failures} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
