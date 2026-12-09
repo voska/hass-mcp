@@ -394,7 +394,7 @@ class TestBlueprints:
             "exists": False,
         }
         bp.results["blueprint/save"] = None
-        result = await blueprints.import_blueprint("https://example.com/bp.yaml")
+        result = await blueprints.import_blueprint("https://github.com/a/b/blob/main/bp.yaml")
         assert result["status"] == "imported"
         assert result["path"] == "author/motion.yaml"
         assert bp.sent("blueprint/save") == [
@@ -402,7 +402,7 @@ class TestBlueprints:
                 "domain": "automation",
                 "path": "author/motion.yaml",
                 "yaml": "blueprint: ...",
-                "source_url": "https://example.com/bp.yaml",
+                "source_url": "https://github.com/a/b/blob/main/bp.yaml",
             }
         ]
 
@@ -413,9 +413,47 @@ class TestBlueprints:
             "blueprint": {"metadata": {"domain": "script"}},
             "exists": True,
         }
-        assert (await blueprints.import_blueprint("u"))["status"] == "already_installed"
+        url = "https://gist.github.com/a/b"
+        assert (await blueprints.import_blueprint(url))["status"] == "already_installed"
         bp.results["blueprint/import"] = {"validation_errors": ["bad input"], "blueprint": {}}
-        assert "not valid" in (await blueprints.import_blueprint("u"))["error"]
+        assert "not valid" in (await blueprints.import_blueprint(url))["error"]
+        assert bp.sent("blueprint/save") == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://github.com/a/b/blob/main/bp.yaml",
+            "https://example.com/bp.yaml",
+            "https://github.com.evil.example/bp.yaml",
+            "https://192.168.1.10/bp.yaml",
+            "file:///config/secrets.yaml",
+        ],
+    )
+    async def test_import_only_from_known_https_sources(self, bp, url):
+        assert "only be imported over https" in (await blueprints.import_blueprint(url))["error"]
+        assert bp.sent("blueprint/import") == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("filename", "domain"),
+        [
+            ("../../configuration", "automation"),
+            ("/etc/passwd", "automation"),
+            ("a//b", "automation"),
+            ("author/motion", "shell_command"),
+        ],
+    )
+    async def test_import_refuses_unsafe_path_or_domain(self, bp, filename, domain):
+        bp.results["blueprint/import"] = {
+            "suggested_filename": filename,
+            "raw_data": "x",
+            "blueprint": {"metadata": {"domain": domain}},
+            "exists": False,
+        }
+        bp.results["blueprint/save"] = None
+        result = await blueprints.import_blueprint("https://github.com/a/b/blob/main/bp.yaml")
+        assert "Refusing to save" in result["error"]
         assert bp.sent("blueprint/save") == []
 
 

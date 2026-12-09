@@ -7,6 +7,7 @@ Blueprints are reusable automation templates.
 import logging
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.api.automations import create_automation
 from app.core.cache.decorator import cached
@@ -18,6 +19,29 @@ logger = logging.getLogger(__name__)
 
 
 BLUEPRINT_DOMAINS = ("automation", "script", "template")
+
+# Sources Home Assistant itself can import blueprints from.
+IMPORT_HOSTS = (
+    "github.com",
+    "gist.github.com",
+    "raw.githubusercontent.com",
+    "gist.githubusercontent.com",
+    "community.home-assistant.io",
+)
+
+
+def _check_import_url(url: str) -> str | None:
+    """Return an error message unless the URL is an https link to a known source."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or (parts.hostname or "").lower() not in IMPORT_HOSTS:
+        return f"Blueprints can only be imported over https from: {', '.join(IMPORT_HOSTS)}."
+    return None
+
+
+def _is_safe_path(path: str) -> bool:
+    """Return True for a relative path that stays inside the blueprints folder."""
+    parts = path.replace("\\", "/").split("/")
+    return bool(path) and not path.startswith("/") and ".." not in parts and "" not in parts
 
 
 def _describe(domain: str, path: str, blueprint: dict[str, Any]) -> dict[str, Any]:
@@ -91,6 +115,9 @@ async def import_blueprint(url: str) -> dict[str, Any]:
     Returns:
         The imported blueprint with its path, domain and inputs.
     """
+    url_error = _check_import_url(url)
+    if url_error:
+        return {"error": url_error}
     imported = await ws_command("blueprint/import", url=url)
     blueprint = (imported or {}).get("blueprint", {})
     errors = (imported or {}).get("validation_errors")
@@ -100,6 +127,8 @@ async def import_blueprint(url: str) -> dict[str, Any]:
     path = (imported or {}).get("suggested_filename", "")
     if not path.endswith(".yaml"):
         path = f"{path}.yaml"
+    if domain not in BLUEPRINT_DOMAINS or not _is_safe_path(path):
+        return {"error": f"Refusing to save blueprint with domain '{domain}' at path '{path}'."}
     if not (imported or {}).get("exists"):
         await ws_command(
             "blueprint/save",
