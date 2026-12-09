@@ -40,6 +40,10 @@ class _Null:
 NULL = _Null()
 
 
+# Fields of the message envelope: a command parameter may not use these names.
+_RESERVED_KEYS = frozenset({"type", "id"})
+
+
 class HassWebSocketError(Exception):
     """A WebSocket command failed or the connection could not be established."""
 
@@ -182,6 +186,13 @@ class HassWebSocket:
             ReadOnlyError: If read-only mode is on and the command is not a known read.
             HassWebSocketError: If the command fails or the connection is lost.
         """
+        reserved = sorted(_RESERVED_KEYS.intersection(payload))
+        if reserved:
+            # A parameter named "type" would replace the command itself.
+            raise HassWebSocketError(
+                f"Reserved parameter name(s) {', '.join(reserved)} cannot be sent with a command",
+                code="invalid_format",
+            )
         message = {
             "type": command_type,
             **{k: (None if v is NULL else v) for k, v in payload.items() if v is not None},

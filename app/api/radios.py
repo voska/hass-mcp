@@ -1,9 +1,10 @@
 """Radio networks API module for hass-mcp: Zigbee (ZHA), Z-Wave JS, Thread.
 
-Read-only: the state of each network and its devices.
+Read-only: the state of each network and its devices. Network keys are never returned.
 """
 
 import logging
+import re
 from typing import Any
 
 from app.core.decorators import handle_api_errors
@@ -31,6 +32,19 @@ ZHA_DEVICE_FIELDS = (
 )
 
 
+# Network keys and credentials: whoever holds them can join or decrypt the network.
+_KEY_MATERIAL = re.compile(r"key|tlv|pskc|secret|password|passphrase|token|credential", re.I)
+
+
+def _strip_keys(value: Any) -> Any:
+    """Remove key material from a radio answer, at any depth."""
+    if isinstance(value, dict):
+        return {k: _strip_keys(v) for k, v in value.items() if not _KEY_MATERIAL.search(str(k))}
+    if isinstance(value, list):
+        return [_strip_keys(item) for item in value]
+    return value
+
+
 async def _entries(domain: str) -> list[dict[str, Any]]:
     entries = await ws_command("config_entries/get")
     return [entry for entry in entries or [] if entry.get("domain") == domain]
@@ -39,7 +53,7 @@ async def _entries(domain: str) -> list[dict[str, Any]]:
 async def _optional(command: str, **payload: Any) -> Any:
     """Run a command that only exists when its integration is loaded."""
     try:
-        return await ws_command(command, **payload)
+        return _strip_keys(await ws_command(command, **payload))
     except HassWebSocketError as e:
         return {"error": str(e)}
 

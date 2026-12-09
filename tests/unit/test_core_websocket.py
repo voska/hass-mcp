@@ -209,3 +209,13 @@ class TestCommands:
         finally:
             await ws_module.cleanup_websocket()
         assert ws_module._socket._connection is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["type", "id"])
+async def test_a_parameter_cannot_replace_the_command(key):
+    """The envelope fields are refused before anything is sent or connected."""
+    from app.core.websocket import HassWebSocket, HassWebSocketError  # noqa: PLC0415
+
+    with pytest.raises(HassWebSocketError, match="Reserved parameter"):
+        await HassWebSocket().command("config/area_registry/list", **{key: "call_service"})
