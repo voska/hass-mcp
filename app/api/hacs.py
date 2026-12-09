@@ -5,6 +5,7 @@ only when it is installed.
 """
 
 import logging
+import re
 from typing import Any
 
 from app.core.decorators import handle_api_errors
@@ -12,6 +13,7 @@ from app.core.websocket import HassWebSocketError, ws_command
 
 logger = logging.getLogger(__name__)
 
+_REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 NOT_INSTALLED = "HACS is not installed on this Home Assistant."
 CATEGORIES = ("integration", "plugin", "theme", "template", "appdaemon", "python_script")
 LIST_FIELDS = (
@@ -90,3 +92,27 @@ async def download_repository(repository_id: str, version: str | None = None) ->
     """Install or update a HACS repository. Integrations need a restart afterwards."""
     await _hacs("hacs/repository/download", repository=str(repository_id), version=version)
     return {"status": "downloaded", "repository_id": str(repository_id), "version": version}
+
+
+@handle_api_errors
+async def add_repository(repository: str, category: str) -> dict[str, Any]:
+    """Add a custom repository to HACS.
+
+    Args:
+        repository: "owner/name" on GitHub, or its URL.
+        category: "integration", "plugin", "theme"...
+    """
+    if category not in CATEGORIES:
+        return {"error": f"category must be one of {', '.join(CATEGORIES)}"}
+    name = repository.removeprefix("https://github.com/").removesuffix(".git").strip("/")
+    if not _REPOSITORY.match(name):
+        return {"error": "repository must be 'owner/name' on GitHub"}
+    await _hacs("hacs/repositories/add", repository=name, category=category)
+    return {"status": "added", "repository": name, "category": category}
+
+
+@handle_api_errors
+async def remove_repository(repository_id: str) -> dict[str, Any]:
+    """Remove a repository from HACS, uninstalling what it installed."""
+    await _hacs("hacs/repository/remove", repository=str(repository_id))
+    return {"status": "removed", "repository_id": str(repository_id)}

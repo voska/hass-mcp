@@ -105,4 +105,41 @@ Only when HACS is installed.
 manage_hacs(action="list")                       # installed, pending upgrades first
 manage_hacs(action="list", installed_only=False, search_query="mushroom")
 manage_hacs(action="download", repository_id="123456")
+manage_hacs(action="add_repository", repository_id="owner/name", category="plugin")
 ```
+
+## Helpers, integrations, voice pipelines
+
+```
+manage_item(action="create", item_type="helper", config={"type": "input_number", "name": "Target", "min": 15, "max": 25})
+manage_item(action="update", item_type="helper", item_id="input_number.target", config={"max": 28})
+manage_item(action="delete", item_type="helper", item_id="input_number.target")
+manage_item(action="disable", item_type="integration", item_id="<entry_id>")
+manage_item(action="reload", item_type="integration", item_id="<entry_id>")
+list_items(item_type="assist_pipeline")
+manage_item(action="update", item_type="assist_pipeline", item_id="<id>", config={"tts_voice": "..."})
+```
+
+`update` on a helper changes its settings; `update_helper` changes its value. Helpers
+defined in YAML cannot be changed. Deleting an integration removes its devices and
+entities.
+
+Calendar events are changed with `update_calendar_event_tool` and
+`delete_calendar_event_tool`, using the `uid` returned by `get_calendar_events`.
+
+## Radio networks and log levels
+
+```
+get_radio_info()                                  # Zigbee (ZHA), Z-Wave, Thread
+get_radio_info(radio="zha", include_devices=True) # link quality, last seen
+get_system_info(info_type="log_levels")
+set_log_level(logger_name="mqtt", level="debug")  # until the next restart
+get_system_info(info_type="themes")
+```
+
+`get_radio_info` only reads: pairing and removing devices is left to Home Assistant's
+own interface.
+
+The energy configuration is changed with `manage_item(action="update",
+item_type="energy", config={"device_consumption": [...]})`; each key given replaces its
+whole list.

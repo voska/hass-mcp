@@ -4,6 +4,7 @@ This module provides functions for interacting with Home Assistant integrations.
 """
 
 import logging
+import re
 from typing import Any, cast
 
 from app.config import HA_URL, get_ha_headers
@@ -11,6 +12,7 @@ from app.core import get_client
 from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_MEDIUM
 from app.core.decorators import handle_api_errors
+from app.core.websocket import NULL, ws_command
 
 logger = logging.getLogger(__name__)
 
@@ -122,11 +124,51 @@ async def reload_integration(entry_id: str) -> dict[str, Any]:
         - Reload integrations that are showing setup errors
         - Avoid reloading during active automation execution
     """
+    error = _check_entry_id(entry_id)
+    if error:
+        return {"error": error}
     client = await get_client()
     response = await client.post(
-        f"{HA_URL}/api/services/config/reload_entry",
+        f"{HA_URL}/api/config/config_entries/entry/{entry_id}/reload",
         headers=get_ha_headers(),
-        json={"entry_id": entry_id},
     )
+    if response.status_code == 404:
+        return {"error": f"Integration entry {entry_id} not found"}
     response.raise_for_status()
-    return cast(dict[str, Any], response.json())
+    return {"status": "reloaded", "entry_id": entry_id, **(response.json() or {})}
+
+
+def _check_entry_id(entry_id: str) -> str | None:
+    if not entry_id or not re.fullmatch(r"[A-Za-z0-9_]+", entry_id):
+        return "entry_id must be a config entry ID, from list_items(item_type='integration')"
+    return None
+
+
+@handle_api_errors
+@invalidate_cache(pattern="integrations:*")
+async def set_integration_enabled(entry_id: str, enabled: bool) -> dict[str, Any]:
+    """Enable or disable an integration entry. Its devices and entities follow."""
+    error = _check_entry_id(entry_id)
+    if error:
+        return {"error": error}
+    result = await ws_command(
+        "config_entries/disable", entry_id=entry_id, disabled_by=NULL if enabled else "user"
+    )
+    return {"status": "enabled" if enabled else "disabled", "entry_id": entry_id, **(result or {})}
+
+
+@handle_api_errors
+@invalidate_cache(pattern="integrations:*")
+async def delete_integration(entry_id: str) -> dict[str, Any]:
+    """Remove an integration entry, with its devices and entities."""
+    error = _check_entry_id(entry_id)
+    if error:
+        return {"error": error}
+    client = await get_client()
+    response = await client.delete(
+        f"{HA_URL}/api/config/config_entries/entry/{entry_id}", headers=get_ha_headers()
+    )
+    if response.status_code == 404:
+        return {"error": f"Integration entry {entry_id} not found"}
+    response.raise_for_status()
+    return {"status": "deleted", "entry_id": entry_id, **(response.json() or {})}

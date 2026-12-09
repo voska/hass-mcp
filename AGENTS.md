@@ -34,7 +34,7 @@ This document provides comprehensive guidance for AI coding agents working on th
 
 ### Project Statistics
 
-- **46 tools** (unified tools consolidated from 92 specialized ones, plus history, metrics, traces, dashboards, add-ons, updates, to-do, HACS, camera)
+- **50 tools** (unified tools consolidated from 92 specialized ones, plus history, metrics, traces, dashboards, add-ons, updates, to-do, HACS, camera)
 - **20+ categories** (entities, automations, devices, areas, etc.)
 - **3-layer architecture** (Core, API, Tools)
 - **>80% test coverage** requirement
