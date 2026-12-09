@@ -75,6 +75,18 @@ class TestHelpers:
         assert fake_ws.sent("input_boolean/delete") == [{"input_boolean_id": "guest"}]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("key", ["type", "id", "timeout", "wait_event", "input_boolean_id"])
+    async def test_reserved_names_cannot_be_smuggled_in_a_configuration(self, fake_ws, key):
+        """A "type" field would replace the command sent to Home Assistant."""
+        fake_ws.results["config/entity_registry/get"] = {"unique_id": "guest"}
+        created = await helpers.create_helper("input_boolean", {"name": "x", key: "evil/cmd"})
+        updated = await helpers.update_helper_config("input_boolean.guest", {key: "evil/cmd"})
+        assert "cannot be set" in created["error"]
+        assert "cannot be set" in updated["error"]
+        assert fake_ws.sent("input_boolean/create") == []
+        assert fake_ws.sent("input_boolean/update") == []
+
+    @pytest.mark.asyncio
     async def test_yaml_helpers_and_other_entities_are_refused(self, fake_ws):
         fake_ws.results["config/entity_registry/get"] = HassWebSocketError("Entity not found")
         assert "YAML helpers" in (await helpers.delete_helper("input_boolean.yaml_one"))["error"]

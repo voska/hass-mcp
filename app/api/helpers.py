@@ -242,6 +242,22 @@ async def update_helper(helper_id: str, value: Any) -> dict[str, Any]:
     }
 
 
+# Names that belong to the message or to this client, never to a helper's settings.
+_RESERVED_CONFIG_KEYS = frozenset({"type", "id", "timeout", "wait_event"})
+
+
+def _check_config(config: dict[str, Any], domain: str) -> str | None:
+    """Return an error message when a helper configuration uses a reserved name."""
+    reserved = sorted(
+        key
+        for key in config
+        if key in _RESERVED_CONFIG_KEYS or key == f"{domain}_id" or not isinstance(key, str)
+    )
+    if reserved:
+        return f"These fields cannot be set on a helper: {', '.join(map(str, reserved))}"
+    return None
+
+
 async def _storage_id(helper_id: str) -> tuple[str, str] | dict[str, Any]:
     """Resolve "input_boolean.guest_mode" to its type and storage ID."""
     domain, _, object_id = helper_id.partition(".")
@@ -275,6 +291,9 @@ async def create_helper(helper_type: str, config: dict[str, Any]) -> dict[str, A
         return {"error": f"helper type must be one of {', '.join(HELPER_TYPES)}"}
     if not config.get("name"):
         return {"error": "config.name is required"}
+    error = _check_config(config, helper_type)
+    if error:
+        return {"error": error}
     return await ws_command(f"{helper_type}/create", **config)
 
 
@@ -288,6 +307,9 @@ async def update_helper_config(helper_id: str, config: dict[str, Any]) -> dict[s
     if not config:
         return {"error": "config is required"}
     domain, storage_id = resolved
+    error = _check_config(config, domain)
+    if error:
+        return {"error": error}
     return await ws_command(f"{domain}/update", **{f"{domain}_id": storage_id}, **config)
 
 
