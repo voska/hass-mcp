@@ -72,6 +72,7 @@ from app.tools import (
     system,
     tags,
     templates,
+    traces,
     unified,
     webhooks,
     zones,
@@ -173,6 +174,7 @@ register_tool(mcp, "restore_backup", backups.restore_backup_tool, WRITE)
 # History across every source (raw history, recorder statistics, VictoriaMetrics)
 register_tool(mcp, "get_history", history.get_history)
 register_tool(mcp, "get_metrics", metrics.get_metrics)
+register_tool(mcp, "get_traces", traces.get_traces)
 
 
 async def get_server_mode() -> dict:

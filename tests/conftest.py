@@ -173,7 +173,6 @@ def mock_get_client(request, mock_httpx_client):
         patch("app.api.templates.get_client", return_value=mock_httpx_client),
         patch("app.api.webhooks.get_client", return_value=mock_httpx_client),
         patch("app.api.backups.get_client", return_value=mock_httpx_client),
-        patch("app.api.areas.get_client", return_value=mock_httpx_client),
         patch("app.api.base.get_client", return_value=mock_httpx_client),
     ):
         yield mock_httpx_client
@@ -260,3 +259,55 @@ def clear_cache_before_test_sync(request):
 # Note: We don't use autouse for async fixture to avoid pytest-asyncio
 # trying to create event loops for sync tests. Async tests will use
 # their own cache clearing fixtures in their test files.
+
+
+class FakeWebSocket:
+    """Stands in for Home Assistant's WebSocket API in unit tests.
+
+    ``results`` maps a command to its answer: a value, an exception to raise, or a
+    callable receiving the command parameters. Every call is recorded in ``calls``.
+    """
+
+    def __init__(self) -> None:
+        self.results: dict = {}
+        self.calls: list[tuple[str, dict]] = []
+
+    async def __call__(
+        self, command_type: str, timeout: float = 30.0, wait_event: bool = False, **payload
+    ):
+        self.calls.append((command_type, payload))
+        if command_type not in self.results:
+            raise AssertionError(f"Unexpected WebSocket command: {command_type}")
+        result = self.results[command_type]
+        if isinstance(result, Exception):
+            raise result
+        if callable(result):
+            return result(**payload)
+        return result
+
+    def sent(self, command_type: str) -> list[dict]:
+        """Return the parameters of every call to a command."""
+        return [payload for name, payload in self.calls if name == command_type]
+
+
+@pytest.fixture
+def fake_ws():
+    """Replace ws_command in every API module with a FakeWebSocket."""
+    import importlib
+    import pkgutil
+
+    import app.api
+
+    fake = FakeWebSocket()
+    patches = []
+    for module_info in pkgutil.iter_modules(app.api.__path__):
+        module = importlib.import_module(f"app.api.{module_info.name}")
+        if hasattr(module, "ws_command"):
+            patches.append(patch.object(module, "ws_command", fake))
+    for item in patches:
+        item.start()
+    try:
+        yield fake
+    finally:
+        for item in patches:
+            item.stop()

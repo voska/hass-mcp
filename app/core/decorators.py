@@ -12,6 +12,8 @@ from typing import Any, TypeVar, cast
 import httpx
 
 from app.config import HA_TOKEN, HA_URL
+from app.core.readonly import ReadOnlyError
+from app.core.websocket import HassWebSocketError
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,8 @@ def handle_api_errors(func: F) -> F:
             )
         except httpx.RequestError as e:
             return format_error(f"Error connecting to Home Assistant: {str(e)}")
+        except (ReadOnlyError, HassWebSocketError) as e:
+            return format_error(str(e))
         except Exception as e:
             return format_error(f"Unexpected error: {str(e)}")
 

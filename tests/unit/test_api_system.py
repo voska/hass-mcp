@@ -9,7 +9,6 @@ from app.api.system import (
     get_core_config,
     get_hass_error_log,
     get_hass_version,
-    get_system_health,
     get_system_overview,
     restart_home_assistant,
 )
@@ -232,49 +231,6 @@ class TestGetSystemHealth:
             patch("app.core.decorators.HA_TOKEN", "test_token"),
         ):
             yield
-
-    @pytest.mark.asyncio
-    async def test_get_system_health_success(self):
-        """Test successful retrieval of system health."""
-        mock_health = {
-            "homeassistant": {"healthy": True, "version": "2025.3.0"},
-            "supervisor": {"healthy": True, "version": "2025.03.1"},
-        }
-
-        mock_client = AsyncMock()
-        mock_response = MagicMock()
-        mock_response.json.return_value = mock_health
-        mock_response.raise_for_status = MagicMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-
-        with patch("app.api.system.get_client", return_value=mock_client):
-            result = await get_system_health()
-
-            assert isinstance(result, dict)
-            assert "homeassistant" in result
-            assert result["homeassistant"]["healthy"] is True
-            assert result["homeassistant"]["version"] == "2025.3.0"
-            mock_client.get.assert_called_once()
-            call_args = mock_client.get.call_args
-            assert call_args[0][0] == "http://localhost:8123/api/system_health"
-
-    @pytest.mark.asyncio
-    async def test_get_system_health_http_error(self):
-        """Test handling of HTTP error."""
-        mock_client = AsyncMock()
-        mock_response = MagicMock()
-        mock_response.status_code = 500
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Internal Server Error",
-            request=httpx.Request("GET", "url"),
-            response=mock_response,
-        )
-        mock_client.get = AsyncMock(return_value=mock_response)
-
-        with patch("app.api.system.get_client", return_value=mock_client):
-            result = await get_system_health()
-            assert "error" in result
-            assert "HTTP error: 500" in result["error"]
 
 
 class TestGetCoreConfig:

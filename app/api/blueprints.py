@@ -5,155 +5,113 @@ Blueprints are reusable automation templates.
 """
 
 import logging
-import urllib.parse
 import uuid
 from typing import Any
 
 from app.api.automations import create_automation
-from app.api.base import BaseAPI
 from app.core.cache.decorator import cached
 from app.core.cache.ttl import TTL_VERY_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
 
 
-class BlueprintsAPI(BaseAPI):
-    """API client for Home Assistant blueprint operations."""
-
-    pass
+BLUEPRINT_DOMAINS = ("automation", "script", "template")
 
 
-_blueprints_api = BlueprintsAPI()
+def _describe(domain: str, path: str, blueprint: dict[str, Any]) -> dict[str, Any]:
+    """Flatten a blueprint/list entry."""
+    if "error" in blueprint:
+        return {"path": path, "domain": domain, "error": blueprint["error"]}
+    metadata = blueprint.get("metadata", {})
+    return {
+        "path": path,
+        "domain": domain,
+        "name": metadata.get("name"),
+        "description": metadata.get("description"),
+        "source_url": metadata.get("source_url"),
+        "input": metadata.get("input", {}),
+    }
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="blueprints")
 async def list_blueprints(domain: str | None = None) -> list[dict[str, Any]]:
-    """
-    Get list of available blueprints.
+    """Get the installed blueprints.
 
     Args:
-        domain: Optional domain to filter blueprints by (e.g., 'automation')
+        domain: Optional domain to filter by: "automation", "script" or "template".
 
     Returns:
-        List of blueprint dictionaries containing:
-        - path: Blueprint path
-        - domain: Blueprint domain
-        - name: Blueprint name
-        - metadata: Blueprint metadata
-
-    Example response:
-        [
-            {
-                "path": "blueprint_path",
-                "domain": "automation",
-                "name": "Blueprint Name",
-                "metadata": {...}
-            }
-        ]
-
-    Note:
-        Blueprints are reusable automation templates.
-        If domain is provided, returns blueprints for that domain only.
-
-    Best Practices:
-        - Use domain filter to find blueprints for specific use cases
-        - Check blueprint metadata to understand what inputs are required
-        - Use get_blueprint() to get full blueprint definition before using
+        List of blueprints with path, domain, name, description, source_url and input.
     """
-    url = f"/api/blueprint/domain/{domain}" if domain else "/api/blueprint/list"
-    return await _blueprints_api.get(url)
+    domains = [domain] if domain else BLUEPRINT_DOMAINS
+    blueprints = []
+    for blueprint_domain in domains:
+        found = await ws_command("blueprint/list", domain=blueprint_domain) or {}
+        blueprints.extend(_describe(blueprint_domain, path, data) for path, data in found.items())
+    return blueprints
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="blueprints")
 async def get_blueprint(blueprint_id: str, domain: str | None = None) -> dict[str, Any]:
-    """
-    Get blueprint definition and metadata.
+    """Get an installed blueprint and its inputs.
 
     Args:
-        blueprint_id: The blueprint ID to get (may include domain and path)
-        domain: Optional domain for the blueprint (e.g., 'automation')
+        blueprint_id: The blueprint path (e.g. "homeassistant/motion_light.yaml"),
+            optionally prefixed with its domain ("automation/homeassistant/motion_light.yaml").
+        domain: Optional domain: "automation", "script" or "template".
 
     Returns:
-        Blueprint definition dictionary with:
-        - path: Blueprint path
-        - domain: Blueprint domain
-        - name: Blueprint name
-        - metadata: Blueprint metadata including inputs, description
-        - definition: Blueprint YAML definition
-
-    Example response:
-        {
-            "path": "blueprint_path",
-            "domain": "automation",
-            "name": "Blueprint Name",
-            "metadata": {
-                "input": {...},
-                "description": "..."
-            },
-            "definition": "..."
-        }
-
-    Note:
-        Blueprint ID typically includes domain and path.
-        If domain is not provided, attempts to extract it from blueprint_id.
-
-    Best Practices:
-        - Use this to inspect blueprint inputs before creating automation
-        - Check metadata to understand what the blueprint does
-        - Review definition to understand blueprint structure
+        The blueprint with path, domain, name, description and input, or an error.
     """
-    # Blueprint ID typically includes domain and path
-    if domain:
-        url = f"/api/blueprint/metadata/{domain}/{blueprint_id}"
-    else:
-        # Try to extract domain from blueprint_id
-        parts = blueprint_id.split("/")
-        if len(parts) >= 2:
-            domain = parts[0]
-            path = "/".join(parts[1:])
-            url = f"/api/blueprint/metadata/{domain}/{path}"
-        else:
-            return {
-                "error": "Cannot determine domain for blueprint. Please provide domain parameter."
-            }
-
-    return await _blueprints_api.get(url)
+    path = blueprint_id
+    if not domain:
+        first = blueprint_id.split("/", 1)[0]
+        if first in BLUEPRINT_DOMAINS and "/" in blueprint_id:
+            domain, path = blueprint_id.split("/", 1)
+    candidates = await list_blueprints(domain)
+    if candidates and "error" in candidates[0] and "path" not in candidates[0]:
+        return candidates[0]
+    for blueprint in candidates:
+        if blueprint.get("path") in (path, blueprint_id):
+            return blueprint
+    return {"error": f"Blueprint '{blueprint_id}' not found"}
 
 
 @handle_api_errors
 async def import_blueprint(url: str) -> dict[str, Any]:
-    """
-    Import blueprint from URL.
+    """Import a blueprint from a URL (GitHub, the community forum, a gist) and save it.
 
     Args:
-        url: The URL to import the blueprint from
+        url: The blueprint URL.
 
     Returns:
-        Response dictionary containing imported blueprint information
-
-    Example response:
-        {
-            "status": "imported",
-            "blueprint": {...}
-        }
-
-    Note:
-        This imports a blueprint from a community URL or external source.
-        The URL is URL-encoded when making the API request.
-
-    Best Practices:
-        - Use community blueprint URLs from Home Assistant documentation
-        - Verify blueprint source before importing
-        - Check blueprint definition after import before using
+        The imported blueprint with its path, domain and inputs.
     """
-    # URL encode the blueprint URL
-    encoded_url = urllib.parse.quote(url, safe="")
-
-    endpoint = f"/api/blueprint/import/{encoded_url}"
-    return await _blueprints_api.get(endpoint)
+    imported = await ws_command("blueprint/import", url=url)
+    blueprint = (imported or {}).get("blueprint", {})
+    errors = (imported or {}).get("validation_errors")
+    if errors:
+        return {"error": f"The blueprint is not valid: {errors}"}
+    domain = blueprint.get("metadata", {}).get("domain", "automation")
+    path = (imported or {}).get("suggested_filename", "")
+    if not path.endswith(".yaml"):
+        path = f"{path}.yaml"
+    if not (imported or {}).get("exists"):
+        await ws_command(
+            "blueprint/save",
+            domain=domain,
+            path=path,
+            yaml=imported.get("raw_data", ""),
+            source_url=url,
+        )
+    return {
+        "status": "already_installed" if imported.get("exists") else "imported",
+        **_describe(domain, path, blueprint),
+    }
 
 
 @handle_api_errors

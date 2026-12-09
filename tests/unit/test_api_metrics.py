@@ -263,6 +263,23 @@ class TestTransport:
             await client.aclose()
 
     @pytest.mark.asyncio
+    async def test_credentials_in_the_url_never_reach_error_messages(self):
+        def refuse(request):
+            raise httpx.ConnectError("refused")
+
+        client = RealAsyncClient(transport=httpx.MockTransport(refuse))
+        with (
+            patch("app.config.VM_URL", "http://user:hunter2@vm:8428/select?token=abc"),
+            patch.object(metrics, "_client", client),
+            pytest.raises(MetricsError) as error,
+        ):
+            await metrics.query_raw("up")
+        await client.aclose()
+        assert "hunter2" not in str(error.value)
+        assert "abc" not in str(error.value)
+        assert "http://vm:8428/select" in str(error.value)
+
+    @pytest.mark.asyncio
     async def test_client_uses_configured_auth(self):
         with (
             patch.object(metrics, "_client", None),

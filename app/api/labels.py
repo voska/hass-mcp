@@ -1,107 +1,46 @@
 """Labels API module for hass-mcp.
 
-This module provides functions for interacting with Home Assistant labels.
-Labels are organizational tags that can be applied to entities, devices, and areas.
+Labels tag entities, devices, areas and automations. They live in a registry that is
+only reachable through the WebSocket API.
 """
 
-import ast
 import logging
 from typing import Any
 
-from app.config import HA_URL, get_ha_headers
-from app.core import get_client
-from app.core.cache.decorator import cached
+from app.api.entity_registry import list_device_registry, list_entity_registry
+from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_VERY_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
+
+LABEL_FIELDS = ("name", "color", "icon", "description")
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="labels")
 async def get_labels() -> list[dict[str, Any]]:
     """
-    Get list of all labels.
+    Get the list of all labels.
 
     Returns:
-        List of label dictionaries containing:
-        - label_id: Unique identifier for the label
-        - name: Display name of the label
-        - icon: Optional icon for the label
-        - color: Optional color for the label
-        - description: Optional description of the label
-
-    Example response:
-        [
-            {
-                "label_id": "smart_lights",
-                "name": "Smart Lights",
-                "icon": "mdi:lightbulb",
-                "color": "blue",
-                "description": "All smart lighting devices"
-            }
-        ]
-
-    Note:
-        Home Assistant does not provide a REST endpoint for labels.
-        This implementation uses the template API as a workaround.
-        Labels are used to organize and group entities, devices, and areas.
+        List of label dictionaries with label_id, name, color, icon and description.
     """
-    client = await get_client()
-
-    # Use template API to access labels (similar to areas workaround)
-    template = """
-    {% set labels = [] %}
-    {% for label in labels_all %}{
-        "label_id": "{{ label.label_id }}",
-        "name": "{{ label.name }}",
-        "icon": "{{ label.icon or '' }}",
-        "color": "{{ label.color or '' }}",
-        "description": "{{ label.description or '' }}"
-    }{% if not loop.last %},{% endif %}
-    {% endfor %}
-    """
-
-    response = await client.post(
-        f"{HA_URL}/api/template",
-        headers=get_ha_headers(),
-        json={"template": f"[{template}]"},
-    )
-    response.raise_for_status()
-
-    # Parse the template response
-    result_text = response.text.strip()
-    if result_text:
-        try:
-            # Use ast.literal_eval for safer parsing
-            labels = ast.literal_eval(result_text)
-            return labels
-        except (ValueError, SyntaxError) as e:
-            logger.warning(f"Failed to parse labels template response: {e}")
-            return []
-    return []
+    return await ws_command("config/label_registry/list") or []
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="labels")
 async def get_label(label_id: str) -> dict[str, Any] | None:
     """
-    Get a specific label by ID.
+    Get a label by its ID.
 
     Args:
-        label_id: The label ID to retrieve
+        label_id: The label ID.
 
     Returns:
-        Label dictionary or None if not found
-
-    Example response:
-        {
-            "label_id": "smart_lights",
-            "name": "Smart Lights",
-            "icon": "mdi:lightbulb",
-            "color": "blue",
-            "description": "All smart lighting devices"
-        }
+        The label dictionary, or None if it does not exist.
     """
     labels = await get_labels()
     for label in labels:
@@ -113,55 +52,90 @@ async def get_label(label_id: str) -> dict[str, Any] | None:
 @handle_api_errors
 async def get_entities_with_label(label_id: str) -> list[dict[str, Any]]:
     """
-    Get all entities with a specific label.
+    Get the entities carrying a label, directly or through their device.
 
     Args:
-        label_id: The label ID to filter entities by
+        label_id: The label ID.
 
     Returns:
-        List of entity dictionaries that have the specified label
-
-    Example response:
-        [
+        List of dictionaries with entity_id, name and how the label applies
+        ("entity" or "device").
+    """
+    devices = await list_device_registry()
+    labelled_devices = {d.get("id") for d in devices if label_id in (d.get("labels") or [])}
+    result = []
+    for entity in await list_entity_registry():
+        if label_id in (entity.get("labels") or []):
+            via = "entity"
+        elif entity.get("device_id") in labelled_devices:
+            via = "device"
+        else:
+            continue
+        result.append(
             {
-                "entity_id": "light.living_room",
-                "state": "on",
-                "labels": ["smart_lights", "living_room"]
+                "entity_id": entity.get("entity_id"),
+                "name": entity.get("name") or entity.get("original_name"),
+                "via": via,
             }
-        ]
+        )
+    return result
 
-    Note:
-        This uses the template API to filter entities by label.
-        Not all entities may have labels assigned.
+
+@handle_api_errors
+@invalidate_cache(pattern="labels:*")
+async def create_label(
+    name: str,
+    color: str | None = None,
+    icon: str | None = None,
+    description: str | None = None,
+) -> dict[str, Any]:
     """
-    client = await get_client()
+    Create a label.
 
-    template = f"""
-    {{% set entities = [] %}}
-    {{% for state in states %}}
-      {{% if '{label_id}' in labels_for(state.entity_id) %}}{{
-          "entity_id": "{{{{ state.entity_id }}}}",
-          "state": "{{{{ state.state }}}}",
-          "friendly_name": "{{{{ state.attributes.friendly_name or state.entity_id }}}}"
-      }}{{% if not loop.last %}},{{% endif %}}
-      {{% endif %}}
-    {{% endfor %}}
+    Args:
+        name: Display name (required).
+        color: Optional color name (e.g. 'red', 'indigo') or hex value.
+        icon: Optional icon (e.g. 'mdi:tag').
+        description: Optional description.
+
+    Returns:
+        The created label with its generated label_id.
     """
-
-    response = await client.post(
-        f"{HA_URL}/api/template",
-        headers=get_ha_headers(),
-        json={"template": f"[{template}]"},
+    return await ws_command(
+        "config/label_registry/create", name=name, color=color, icon=icon, description=description
     )
-    response.raise_for_status()
 
-    result_text = response.text.strip()
-    if result_text:
-        try:
-            entities = ast.literal_eval(result_text)
-            # Filter out empty entries
-            return [e for e in entities if e]
-        except (ValueError, SyntaxError) as e:
-            logger.warning(f"Failed to parse labeled entities template response: {e}")
-            return []
-    return []
+
+@handle_api_errors
+@invalidate_cache(pattern="labels:*")
+async def update_label(label_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+    """
+    Update a label.
+
+    Args:
+        label_id: The label ID.
+        updates: Fields to change: name, color, icon, description.
+
+    Returns:
+        The updated label.
+    """
+    changes = {k: v for k, v in updates.items() if k in LABEL_FIELDS and v is not None}
+    if not changes:
+        return {"error": f"At least one field ({', '.join(LABEL_FIELDS)}) must be provided"}
+    return await ws_command("config/label_registry/update", label_id=label_id, **changes)
+
+
+@handle_api_errors
+@invalidate_cache(pattern="labels:*")
+async def delete_label(label_id: str) -> dict[str, Any]:
+    """
+    Delete a label. It is removed from everything that carried it.
+
+    Args:
+        label_id: The label ID.
+
+    Returns:
+        Status dictionary.
+    """
+    await ws_command("config/label_registry/delete", label_id=label_id)
+    return {"status": "deleted", "label_id": label_id}

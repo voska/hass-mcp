@@ -28,6 +28,18 @@ _MAX_MESSAGE_SIZE = 64 * 1024 * 1024
 _DEFAULT_TIMEOUT = 30.0
 
 
+class _Null:
+    """Marks a parameter that must be sent as JSON ``null`` instead of being dropped."""
+
+    def __repr__(self) -> str:
+        return "NULL"
+
+
+# ``ws_command(..., area_id=NULL)`` sends ``"area_id": null`` (to clear a value), while
+# ``area_id=None`` leaves the parameter out.
+NULL = _Null()
+
+
 class HassWebSocketError(Exception):
     """A WebSocket command failed or the connection could not be established."""
 
@@ -170,7 +182,10 @@ class HassWebSocket:
             ReadOnlyError: If read-only mode is on and the command is not a known read.
             HassWebSocketError: If the command fails or the connection is lost.
         """
-        message = {"type": command_type, **{k: v for k, v in payload.items() if v is not None}}
+        message = {
+            "type": command_type,
+            **{k: (None if v is NULL else v) for k, v in payload.items() if v is not None},
+        }
         check_ws_command(message)
 
         async with self._get_lock():

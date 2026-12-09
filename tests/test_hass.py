@@ -5,7 +5,7 @@ import pytest
 from app.api.automations import get_automations
 from app.api.entities import get_entities, get_entity_history, get_entity_state
 from app.api.services import call_service
-from app.api.system import get_core_config, get_system_health
+from app.api.system import get_core_config
 from app.core.decorators import handle_api_errors
 
 
@@ -265,47 +265,6 @@ class TestHassAPI:
         # Verify that both functions have a docstring
         assert test_dict_function.__doc__ == "Test function that returns a dict."
         assert test_str_function.__doc__ == "Test function that returns a string."
-
-    @pytest.mark.asyncio
-    async def test_get_system_health(self, mock_config):
-        """Test getting system health information."""
-        # Mock response data
-        mock_health_data = {
-            "homeassistant": {"healthy": True, "version": "2025.3.0"},
-            "supervisor": {"healthy": True, "version": "2025.03.1"},
-            "recorder": {"healthy": True},
-        }
-
-        # Create mock response
-        mock_response = MagicMock()
-        mock_response.raise_for_status = MagicMock()
-        mock_response.json.return_value = mock_health_data
-
-        # Create properly awaitable mock
-        mock_client = MagicMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-
-        # Patch the client (system functions are now in app.api.system)
-        with patch("app.api.system.get_client", return_value=mock_client):
-            with patch("app.config.HA_URL", mock_config["hass_url"]):
-                with (
-                    patch("app.config.HA_TOKEN", mock_config["hass_token"]),
-                    patch("app.core.decorators.HA_TOKEN", mock_config["hass_token"]),
-                ):
-                    health = await get_system_health()
-
-                    # Assertions
-                    assert isinstance(health, dict)
-                    assert "homeassistant" in health
-                    assert health["homeassistant"]["healthy"] is True
-                    assert health["homeassistant"]["version"] == "2025.3.0"
-                    assert "supervisor" in health
-                    assert health["supervisor"]["healthy"] is True
-
-                    # Verify API was called correctly
-                    mock_client.get.assert_called_once()
-                    called_url = mock_client.get.call_args[0][0]
-                    assert called_url == f"{mock_config['hass_url']}/api/system_health"
 
     @pytest.mark.asyncio
     async def test_get_core_config(self, mock_config):

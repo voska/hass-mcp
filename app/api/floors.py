@@ -1,114 +1,45 @@
 """Floors API module for hass-mcp.
 
-This module provides functions for interacting with Home Assistant floors.
-Floors are used to organize areas into vertical levels of a building.
+Floors group areas (ground floor, first floor...). They live in a registry that is only
+reachable through the WebSocket API.
 """
 
-import ast
 import logging
 from typing import Any
 
-from app.config import HA_URL, get_ha_headers
-from app.core import get_client
-from app.core.cache.decorator import cached
+from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_VERY_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
+
+FLOOR_FIELDS = ("name", "level", "icon", "aliases")
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="floors")
 async def get_floors() -> list[dict[str, Any]]:
     """
-    Get list of all floors.
+    Get the list of all floors.
 
     Returns:
-        List of floor dictionaries containing:
-        - floor_id: Unique identifier for the floor
-        - name: Display name of the floor
-        - level: Optional numeric level (e.g., 0 for ground, 1 for first floor)
-        - icon: Optional icon for the floor
-        - aliases: Optional list of aliases
-
-    Example response:
-        [
-            {
-                "floor_id": "ground_floor",
-                "name": "Ground Floor",
-                "level": 0,
-                "icon": "mdi:home-floor-0",
-                "aliases": ["first floor", "main level"]
-            },
-            {
-                "floor_id": "upstairs",
-                "name": "Upstairs",
-                "level": 1,
-                "icon": "mdi:home-floor-1",
-                "aliases": ["second floor"]
-            }
-        ]
-
-    Note:
-        Home Assistant does not provide a REST endpoint for floors.
-        This implementation uses the template API as a workaround.
-        Floors are used to group areas by vertical level.
+        List of floor dictionaries with floor_id, name, level, icon and aliases.
     """
-    client = await get_client()
-
-    # Use template API to access floors (similar to areas workaround)
-    template = """
-    {% set result = [] %}
-    {% for floor in floors() %}{
-        "floor_id": "{{ floor.floor_id }}",
-        "name": "{{ floor.name }}",
-        "level": {{ floor.level | default(0) }},
-        "icon": "{{ floor.icon or '' }}",
-        "aliases": {{ floor.aliases | list | to_json }}
-    }{% if not loop.last %},{% endif %}
-    {% endfor %}
-    """
-
-    response = await client.post(
-        f"{HA_URL}/api/template",
-        headers=get_ha_headers(),
-        json={"template": f"[{template}]"},
-    )
-    response.raise_for_status()
-
-    # Parse the template response
-    result_text = response.text.strip()
-    if result_text:
-        try:
-            # Use ast.literal_eval for safer parsing
-            floors = ast.literal_eval(result_text)
-            return floors
-        except (ValueError, SyntaxError) as e:
-            logger.warning(f"Failed to parse floors template response: {e}")
-            return []
-    return []
+    return await ws_command("config/floor_registry/list") or []
 
 
 @handle_api_errors
 @cached(ttl=TTL_VERY_LONG, key_prefix="floors")
 async def get_floor(floor_id: str) -> dict[str, Any] | None:
     """
-    Get a specific floor by ID.
+    Get a floor by its ID.
 
     Args:
-        floor_id: The floor ID to retrieve
+        floor_id: The floor ID.
 
     Returns:
-        Floor dictionary or None if not found
-
-    Example response:
-        {
-            "floor_id": "ground_floor",
-            "name": "Ground Floor",
-            "level": 0,
-            "icon": "mdi:home-floor-0",
-            "aliases": ["first floor", "main level"]
-        }
+        The floor dictionary, or None if it does not exist.
     """
     floors = await get_floors()
     for floor in floors:
@@ -120,53 +51,77 @@ async def get_floor(floor_id: str) -> dict[str, Any] | None:
 @handle_api_errors
 async def get_areas_on_floor(floor_id: str) -> list[dict[str, Any]]:
     """
-    Get all areas on a specific floor.
+    Get the areas on a floor.
 
     Args:
-        floor_id: The floor ID to get areas for
+        floor_id: The floor ID.
 
     Returns:
-        List of area dictionaries on the specified floor
-
-    Example response:
-        [
-            {
-                "area_id": "living_room",
-                "name": "Living Room",
-                "floor_id": "ground_floor"
-            }
-        ]
-
-    Note:
-        This uses the template API to filter areas by floor.
+        List of area dictionaries with area_id, name and floor_id.
     """
-    client = await get_client()
+    areas = await ws_command("config/area_registry/list") or []
+    return [
+        {"area_id": a.get("area_id"), "name": a.get("name"), "floor_id": a.get("floor_id")}
+        for a in areas
+        if a.get("floor_id") == floor_id
+    ]
 
-    template = f"""
-    {{% for area in areas() %}}
-      {{% if area.floor_id == '{floor_id}' %}}{{
-          "area_id": "{{{{ area.area_id }}}}",
-          "name": "{{{{ area.name }}}}",
-          "floor_id": "{{{{ area.floor_id or '' }}}}"
-      }}{{% if not loop.last %}},{{% endif %}}
-      {{% endif %}}
-    {{% endfor %}}
+
+@handle_api_errors
+@invalidate_cache(pattern="floors:*")
+async def create_floor(
+    name: str,
+    level: int | None = None,
+    icon: str | None = None,
+    aliases: list[str] | None = None,
+) -> dict[str, Any]:
     """
+    Create a floor.
 
-    response = await client.post(
-        f"{HA_URL}/api/template",
-        headers=get_ha_headers(),
-        json={"template": f"[{template}]"},
+    Args:
+        name: Display name (required).
+        level: Optional level number (0 = ground floor, negative = basement).
+        icon: Optional icon (e.g. 'mdi:home-floor-1').
+        aliases: Optional list of aliases.
+
+    Returns:
+        The created floor with its generated floor_id.
+    """
+    return await ws_command(
+        "config/floor_registry/create", name=name, level=level, icon=icon, aliases=aliases
     )
-    response.raise_for_status()
 
-    result_text = response.text.strip()
-    if result_text:
-        try:
-            areas = ast.literal_eval(result_text)
-            # Filter out empty entries
-            return [a for a in areas if a]
-        except (ValueError, SyntaxError) as e:
-            logger.warning(f"Failed to parse floor areas template response: {e}")
-            return []
-    return []
+
+@handle_api_errors
+@invalidate_cache(pattern="floors:*")
+async def update_floor(floor_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+    """
+    Update a floor.
+
+    Args:
+        floor_id: The floor ID.
+        updates: Fields to change: name, level, icon, aliases.
+
+    Returns:
+        The updated floor.
+    """
+    changes = {k: v for k, v in updates.items() if k in FLOOR_FIELDS and v is not None}
+    if not changes:
+        return {"error": f"At least one field ({', '.join(FLOOR_FIELDS)}) must be provided"}
+    return await ws_command("config/floor_registry/update", floor_id=floor_id, **changes)
+
+
+@handle_api_errors
+@invalidate_cache(pattern="floors:*")
+async def delete_floor(floor_id: str) -> dict[str, Any]:
+    """
+    Delete a floor. Its areas are kept and become unassigned.
+
+    Args:
+        floor_id: The floor ID.
+
+    Returns:
+        Status dictionary.
+    """
+    await ws_command("config/floor_registry/delete", floor_id=floor_id)
+    return {"status": "deleted", "floor_id": floor_id}

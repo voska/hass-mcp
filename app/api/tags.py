@@ -5,24 +5,15 @@ Tags are used with NFC/RFID readers to trigger automations.
 """
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from app.api.automations import get_automation_config, get_automations
-from app.api.base import BaseAPI
 from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
-
-
-class TagsAPI(BaseAPI):
-    """API client for Home Assistant tag operations."""
-
-    pass
-
-
-_tags_api = TagsAPI()
 
 
 @handle_api_errors
@@ -58,8 +49,8 @@ async def list_tags() -> list[dict[str, Any]]:
         - Check tag IDs before creating new tags
         - Use to manage tags for NFC-based automations
     """
-    response = await _tags_api.get("/api/tag")
-    return cast(list[dict[str, Any]], response)
+    tags = await ws_command("tag/list") or []
+    return [{"tag_id": tag.get("id"), **tag} for tag in tags]
 
 
 @handle_api_errors
@@ -90,8 +81,8 @@ async def create_tag(tag_id: str, name: str) -> dict[str, Any]:
         - Use tag names to identify physical tags/cards
         - Create automations after creating tags
     """
-    payload = {"tag_id": tag_id, "name": name}
-    return await _tags_api.post("/api/tag", data=payload)
+    tag = await ws_command("tag/create", tag_id=tag_id, name=name)
+    return {"tag_id": (tag or {}).get("id", tag_id), **(tag or {})}
 
 
 @handle_api_errors
@@ -120,7 +111,8 @@ async def delete_tag(tag_id: str) -> dict[str, Any]:
         - Remove or update automations before deleting tags
         - Verify tag_id exists before deleting
     """
-    return await _tags_api.delete(f"/api/tag/{tag_id}")
+    await ws_command("tag/delete", tag_id=tag_id)
+    return {"status": "deleted", "tag_id": tag_id}
 
 
 @handle_api_errors

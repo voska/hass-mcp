@@ -145,7 +145,9 @@ class TestGetScriptConfig:
                 assert result["entity"] == mock_entity
                 mock_client.get.assert_called_once()
                 call_args = mock_client.get.call_args
-                assert call_args[0][0] == f"http://localhost:8123/api/config/scripts/{script_id}"
+                assert (
+                    call_args[0][0] == f"http://localhost:8123/api/config/script/config/{script_id}"
+                )
                 assert call_args[1]["headers"]["Authorization"] == "Bearer test_token"
 
     @pytest.mark.asyncio
