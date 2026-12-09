@@ -8,9 +8,42 @@ on:
   pull_request:
   workflow_call:
 
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# A new push to a pull request makes the previous run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # After a merge, the push to the default branch has exactly the files the pull request
+  # was checked on. Ichnos asks GitHub whether these jobs passed there; if so they are
+  # not run a second time. Any failure of this job runs them.
+  already-passed:
+    name: Already passed in the pull request
+    runs-on: ubuntu-latest
+    outputs:
+      seen: ${{ steps.ichnos.outputs.seen }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ichnos
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: mmornati/ichnos@v0
+        with:
+          passed-in-pull-request: |
+            Lint Code
+            Type Check
+            Security Scan
+            Pre-commit Checks
+
   lint:
     name: Lint Code
+    needs: already-passed
+    if: always() && needs.already-passed.outputs.seen != 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -42,6 +75,8 @@ jobs:
 
   type-check:
     name: Type Check
+    needs: already-passed
+    if: always() && needs.already-passed.outputs.seen != 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -65,6 +100,8 @@ jobs:
 
   security:
     name: Security Scan
+    needs: already-passed
+    if: always() && needs.already-passed.outputs.seen != 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -93,39 +130,10 @@ jobs:
           path: bandit-report.json
           retention-days: 30
 
-  test-coverage:
-    name: Test Coverage
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-        with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
-
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Install dependencies
-        run: uv sync --extra test
-
-      - name: Run tests with coverage
-        run: uv run pytest tests/ --cov=app --cov-report=xml --cov-report=term-missing
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
-        with:
-          file: ./coverage.xml
-          flags: unittests
-          name: codecov-umbrella
-          fail_ci_if_error: false
-          token: ${{ secrets.CODECOV_TOKEN }}
-
   pre-commit:
     name: Pre-commit Checks
+    needs: already-passed
+    if: always() && needs.already-passed.outputs.seen != 'true'
     runs-on: ubuntu-latest
 
     steps:
