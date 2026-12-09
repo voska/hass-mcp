@@ -21,6 +21,21 @@ CACHE_MAX_SIZE: int = int(os.environ.get("HASS_MCP_CACHE_MAX_SIZE", "1000"))
 REDIS_URL: str | None = os.environ.get("HASS_MCP_CACHE_REDIS_URL")
 CACHE_DIR: str = os.environ.get("HASS_MCP_CACHE_DIR", ".cache")
 
+_TRUE_VALUES = ("true", "1", "yes", "on")
+
+# Read-only mode: when enabled, tools that change Home Assistant are not exposed and
+# every write is refused at the transport level (HTTP and WebSocket).
+READ_ONLY: bool = os.environ.get("HASS_MCP_READ_ONLY", "false").lower() in _TRUE_VALUES
+
+# VictoriaMetrics (optional): long-term data written by HA's InfluxDB integration.
+VM_URL: str = os.environ.get("VM_URL", "").rstrip("/")
+VM_USERNAME: str = os.environ.get("VM_USERNAME", "")
+VM_PASSWORD: str = os.environ.get("VM_PASSWORD", "")
+VM_TOKEN: str = os.environ.get("VM_TOKEN", "")
+VM_TIMEOUT: float = float(os.environ.get("VM_TIMEOUT", "30"))
+# Largest number of points a metrics query returns per series.
+VM_MAX_POINTS: int = int(os.environ.get("VM_MAX_POINTS", "200"))
+
 
 def get_ha_headers() -> dict:
     """Return the headers needed for Home Assistant API requests"""

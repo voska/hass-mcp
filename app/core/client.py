@@ -8,11 +8,23 @@ import logging
 import httpx
 
 from app.config import get_ssl_verify_value
+from app.core.readonly import check_http_request
 
 logger = logging.getLogger(__name__)
 
 # HTTP client instance
 _client: httpx.AsyncClient | None = None
+
+
+async def enforce_read_only(request: httpx.Request) -> None:
+    """Request hook: refuse writes while read-only mode is on.
+
+    Runs before any request leaves the process, so it holds whatever the caller is.
+
+    Raises:
+        ReadOnlyError: If read-only mode is on and the request is not a known read.
+    """
+    check_http_request(request.method, str(request.url))
 
 
 async def get_client() -> httpx.AsyncClient:
@@ -38,7 +50,11 @@ async def get_client() -> httpx.AsyncClient:
     if _client is None:
         ssl_verify = get_ssl_verify_value()
         logger.debug(f"Creating new HTTP client with SSL verify: {ssl_verify}")
-        _client = httpx.AsyncClient(timeout=10.0, verify=ssl_verify)
+        _client = httpx.AsyncClient(
+            timeout=10.0,
+            verify=ssl_verify,
+            event_hooks={"request": [enforce_read_only]},
+        )
     return _client
 
 

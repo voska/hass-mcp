@@ -57,6 +57,7 @@ nav:
   - Getting Started:
     - Installation: getting-started.md
     - Configuration: configuration.md
+    - Read-Only Mode: read-only.md
   - Tools:
     - Entities: entities.md
     - Automations: automations.md
@@ -65,6 +66,7 @@ nav:
     - System Management: system.md
     - Services: services.md
     - Statistics & Diagnostics: statistics-diagnostics.md
+    - History & Long-Term Data: history-metrics.md
     - Integrations: integrations.md
     - Helpers: helpers.md
     - Calendars: calendars.md
