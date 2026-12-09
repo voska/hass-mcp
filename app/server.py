@@ -18,6 +18,7 @@ from app.api.entities import (
     get_entity_state,
 )
 from app.core import async_handler
+from app.core.registry import WRITE, get_registry_summary, register_tool
 
 # Get package version for server info
 try:
@@ -58,8 +59,10 @@ from app.tools import (
     entity_suggestions,
     events,
     helpers,
+    history,
     integrations,
     logbook,
+    metrics,
     notifications,
     query_processing,
     scenes,
@@ -75,96 +78,122 @@ from app.tools import (
 )  # noqa: E402
 
 # Register entity tools with MCP instance
-mcp.tool()(async_handler("get_entity")(entities.get_entity))
-mcp.tool()(async_handler("entity_action")(entities.entity_action))
-mcp.tool()(async_handler("search_entities")(unified.search_entities))
-mcp.tool()(async_handler("get_entity_suggestions")(entity_suggestions.get_entity_suggestions_tool))
+register_tool(mcp, "get_entity", entities.get_entity)
+register_tool(mcp, "entity_action", entities.entity_action, WRITE)
+register_tool(mcp, "search_entities", unified.search_entities)
+register_tool(mcp, "get_entity_suggestions", entity_suggestions.get_entity_suggestions_tool)
 
 # Register query processing tools with MCP instance
-mcp.tool()(
-    async_handler("process_natural_language_query")(query_processing.process_natural_language_query)
+register_tool(
+    mcp, "process_natural_language_query", query_processing.process_natural_language_query
 )
 
 # Register unified entity description tool (replaces generate_entity_description and generate_entity_descriptions_batch)
-mcp.tool()(async_handler("generate_entity_description")(unified.generate_entity_description))
+register_tool(mcp, "generate_entity_description", unified.generate_entity_description)
 
 # Register unified tools (replaces multiple specialized tools)
-mcp.tool()(async_handler("list_items")(unified.list_items))
-mcp.tool()(async_handler("get_item")(unified.get_item))
-mcp.tool()(async_handler("manage_item")(unified.manage_item))
+register_tool(mcp, "list_items", unified.list_items)
+register_tool(mcp, "get_item", unified.get_item)
+register_tool(mcp, "manage_item", unified.manage_item, WRITE)
 
 # Register specialized automation tools (not replaced by unified tools)
-mcp.tool()(
-    async_handler("get_automation_execution_log")(automations.get_automation_execution_log_tool)
-)
-mcp.tool()(async_handler("validate_automation_config")(automations.validate_automation_config_tool))
+register_tool(mcp, "get_automation_execution_log", automations.get_automation_execution_log_tool)
+register_tool(mcp, "validate_automation_config", automations.validate_automation_config_tool)
 
 # Register specialized script tools (run_script not replaced by unified tools)
-mcp.tool()(async_handler("run_script")(scripts.run_script_tool))
+register_tool(mcp, "run_script", scripts.run_script_tool, WRITE)
 
 # Register unified device/area tools (replaces get_device_entities, get_device_stats, get_area_entities, get_area_summary)
-mcp.tool()(async_handler("get_item_entities")(unified.get_item_entities))
-mcp.tool()(async_handler("get_item_summary")(unified.get_item_summary))
+register_tool(mcp, "get_item_entities", unified.get_item_entities)
+register_tool(mcp, "get_item_summary", unified.get_item_summary)
 
 # Scene tools are now handled by unified tools (list_items, get_item, manage_item)
 
 # Register specialized integration tools (reload not replaced by unified tools)
-mcp.tool()(async_handler("reload_integration")(integrations.reload_integration_tool))
+register_tool(mcp, "reload_integration", integrations.reload_integration_tool, WRITE)
 
 # Register unified system tools (replaces get_version, system_overview, system_health, core_config, get_error_log, get_cache_statistics, get_history, domain_summary)
-mcp.tool()(async_handler("get_system_info")(unified.get_system_info))
-mcp.tool()(async_handler("get_system_data")(unified.get_system_data))
+register_tool(mcp, "get_system_info", unified.get_system_info)
+register_tool(mcp, "get_system_data", unified.get_system_data)
 # Keep restart_ha as separate tool (critical action)
-mcp.tool()(async_handler("restart_ha")(system.restart_ha))
+register_tool(mcp, "restart_ha", system.restart_ha, WRITE)
 
 # Register service tools with MCP instance
-mcp.tool()(async_handler("call_service")(services.call_service_tool))
-mcp.tool()(async_handler("call_service_simple")(services.call_service_simple_tool))
-mcp.tool()(async_handler("list_services")(services.list_services_tool))
+register_tool(mcp, "call_service", services.call_service_tool, WRITE)
+register_tool(mcp, "call_service_simple", services.call_service_simple_tool, WRITE)
+register_tool(mcp, "list_services", services.list_services_tool)
 
 # Register template tools with MCP instance
-mcp.tool()(async_handler("test_template")(templates.test_template_tool))
+register_tool(mcp, "test_template", templates.test_template_tool)
 
 # Register unified logbook tool (replaces get_logbook, get_entity_logbook, search_logbook)
-mcp.tool()(async_handler("get_logbook")(unified.get_logbook))
+register_tool(mcp, "get_logbook", unified.get_logbook)
 
 # Register unified statistics tool (replaces get_entity_statistics, get_domain_statistics, analyze_usage_patterns)
-mcp.tool()(async_handler("get_statistics")(unified.get_statistics))
+register_tool(mcp, "get_statistics", unified.get_statistics)
 
 # Register unified diagnostics tool (replaces diagnose_entity, check_entity_dependencies, analyze_automation_conflicts, get_integration_errors)
-mcp.tool()(async_handler("diagnose")(unified.diagnose))
+register_tool(mcp, "diagnose", unified.diagnose)
 
 # Register specialized blueprint tools (not replaced by unified tools)
-mcp.tool()(async_handler("import_blueprint")(blueprints.import_blueprint_tool))
-mcp.tool()(
-    async_handler("create_automation_from_blueprint")(
-        blueprints.create_automation_from_blueprint_tool
-    )
+register_tool(mcp, "import_blueprint", blueprints.import_blueprint_tool, WRITE)
+register_tool(
+    mcp, "create_automation_from_blueprint", blueprints.create_automation_from_blueprint_tool, WRITE
 )
 
 # Zone tools are now handled by unified tools (list_items, get_item, manage_item)
 
 # Register unified events tool (replaces fire_event, list_event_types, get_events)
-mcp.tool()(async_handler("manage_events")(unified.manage_events))
+register_tool(mcp, "manage_events", unified.manage_events, write_actions={"action": ["fire"]})
 
 # Register unified notifications tool (replaces list_notification_services, send_notification, test_notification)
-mcp.tool()(async_handler("manage_notifications")(unified.manage_notifications))
+register_tool(
+    mcp,
+    "manage_notifications",
+    unified.manage_notifications,
+    write_actions={"action": ["send", "test"]},
+)
 
 # Register specialized calendar tools (not replaced by unified tools)
-mcp.tool()(async_handler("get_calendar_events")(calendars.get_calendar_events_tool))
-mcp.tool()(async_handler("create_calendar_event")(calendars.create_calendar_event_tool))
+register_tool(mcp, "get_calendar_events", calendars.get_calendar_events_tool)
+register_tool(mcp, "create_calendar_event", calendars.create_calendar_event_tool, WRITE)
 
 # Register specialized helper tools (update_helper not replaced by unified tools)
-mcp.tool()(async_handler("update_helper")(helpers.update_helper_tool))
+register_tool(mcp, "update_helper", helpers.update_helper_tool, WRITE)
 
 # Register specialized tag tools (not replaced by unified tools)
-mcp.tool()(async_handler("get_tag_automations")(tags.get_tag_automations_tool))
+register_tool(mcp, "get_tag_automations", tags.get_tag_automations_tool)
 
 # Register unified webhooks tool (replaces list_webhooks, test_webhook)
-mcp.tool()(async_handler("manage_webhooks")(unified.manage_webhooks))
+register_tool(mcp, "manage_webhooks", unified.manage_webhooks, write_actions={"action": ["test"]})
 
 # Register specialized backup tools (restore not replaced by unified tools)
-mcp.tool()(async_handler("restore_backup")(backups.restore_backup_tool))
+register_tool(mcp, "restore_backup", backups.restore_backup_tool, WRITE)
+
+# History across every source (raw history, recorder statistics, VictoriaMetrics)
+register_tool(mcp, "get_history", history.get_history)
+register_tool(mcp, "get_metrics", metrics.get_metrics)
+
+
+async def get_server_mode() -> dict:
+    """
+    Report whether this server is read-only and which tools are available.
+
+    Returns:
+        A dictionary with:
+        - read_only: True when the server cannot change Home Assistant
+        - tools_exposed: Tools available in this mode
+        - tools_hidden: Tools hidden because they would change Home Assistant
+        - restricted_actions: Tools whose write actions are refused
+
+    Note:
+        Read-only mode is set with HASS_MCP_READ_ONLY=true when the server starts. It
+        cannot be changed from a tool.
+    """
+    return get_registry_summary()
+
+
+register_tool(mcp, "get_server_mode", get_server_mode)
 
 # Re-export all tools for backward compatibility
 # This allows tests and other code to import them from app.server

@@ -472,3 +472,8 @@ When adding new Vector DB features:
 3. Add performance tests for critical operations
 4. Ensure >90% code coverage
 5. Update this documentation
+
+## See also
+
+- [Vector DB overview](vectordb.md)
+- [Vector DB configuration](vectordb-configuration.md)

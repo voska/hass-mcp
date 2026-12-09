@@ -34,6 +34,13 @@ Hass-MCP uses the following environment variables:
 
   **Security Warning**: Disabling SSL verification (`HA_SSL_VERIFY=false`) makes connections vulnerable to man-in-the-middle attacks. Only use in trusted networks with self-signed certificates. For production, use proper SSL certificates or custom CA bundles.
 
+### Safety and long-term data
+
+- **`HASS_MCP_READ_ONLY`**: Refuse every change to Home Assistant (default: `false`). See [Read-Only Mode](read-only.md).
+- **`VM_URL`**: VictoriaMetrics URL for long-term data, e.g. `http://homeassistant.local:8428` (default: not set). See [History & Long-Term Data](history-metrics.md).
+- **`VM_USERNAME`** / **`VM_PASSWORD`** or **`VM_TOKEN`**: Optional VictoriaMetrics authentication.
+- **`VM_MAX_POINTS`**: Largest number of points a metrics query returns (default: `200`).
+
 ### Cache Configuration Variables
 
 - **`HASS_MCP_CACHE_ENABLED`**: Enable/disable caching (default: `true`)

@@ -1,7 +1,7 @@
 """Unit tests for app.core.client module."""
 
 import os
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 import pytest
 
@@ -29,7 +29,7 @@ class TestCoreClient:
             # Verify AsyncClient was called with correct timeout and default SSL verify (True)
             import httpx
 
-            httpx.AsyncClient.assert_called_once_with(timeout=10.0, verify=True)
+            httpx.AsyncClient.assert_called_once_with(timeout=10.0, verify=True, event_hooks=ANY)
 
     @pytest.mark.asyncio
     async def test_get_client_reuses_existing_client(self):
@@ -107,7 +107,7 @@ class TestCoreClient:
 
             client = await get_client()
 
-            mock_async_client.assert_called_once_with(timeout=10.0, verify=False)
+            mock_async_client.assert_called_once_with(timeout=10.0, verify=False, event_hooks=ANY)
 
     @pytest.mark.asyncio
     async def test_get_client_with_custom_ca_cert(self, tmp_path):
@@ -141,7 +141,9 @@ class TestCoreClient:
 
             client = await get_client()
 
-            mock_async_client.assert_called_once_with(timeout=10.0, verify=str(ca_file))
+            mock_async_client.assert_called_once_with(
+                timeout=10.0, verify=str(ca_file), event_hooks=ANY
+            )
 
     @pytest.mark.asyncio
     async def test_get_client_with_invalid_ca_path_falls_back(self):
@@ -172,4 +174,4 @@ class TestCoreClient:
             client = await get_client()
 
             # Should fall back to True (system CAs)
-            mock_async_client.assert_called_once_with(timeout=10.0, verify=True)
+            mock_async_client.assert_called_once_with(timeout=10.0, verify=True, event_hooks=ANY)
