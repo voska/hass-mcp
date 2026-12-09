@@ -16,6 +16,7 @@ from app.core.cache.manager import get_cache_manager
 from app.core.cache.metrics import get_cache_metrics
 from app.core.cache.ttl import TTL_VERY_LONG
 from app.core.decorators import handle_api_errors
+from app.core.websocket import ws_command
 
 logger = logging.getLogger(__name__)
 
@@ -309,44 +310,16 @@ async def get_system_overview() -> dict[str, Any]:
 
 @handle_api_errors
 async def get_system_health() -> dict[str, Any]:
-    """
-    Get system health information from Home Assistant.
+    """Get system health information from Home Assistant.
 
     Returns:
-        A dictionary containing system health information for each component.
-        Each component includes health status and version information.
-
-        Example response:
-        {
-            "homeassistant": {
-                "healthy": true,
-                "version": "2025.3.0"
-            },
-            "supervisor": {
-                "healthy": true,
-                "version": "2025.03.1"
-            }
-        }
-
-    Examples:
-        Check overall system health and component status
-
-    Best Practices:
-        - Use this tool to monitor system resources and health
-        - Check after updates or when experiencing issues
-        - Review all component health statuses, not just overall health
-        - Note that some components may not be available in all HA installations
-          (e.g., supervisor is only available on Home Assistant OS)
-
-    Error Handling:
-        - Returns error if endpoint is not available (some HA versions/configurations)
-        - Gracefully handles missing components
-        - Returns helpful error messages for permission issues
+        A dictionary with, per integration that reports health, its information
+        (versions, installation type, connectivity checks...). Checks that are still
+        running when the answer is sent appear as {"type": "pending"}.
     """
-    client = await get_client()
-    response = await client.get(f"{HA_URL}/api/system_health", headers=get_ha_headers())
-    response.raise_for_status()
-    return cast(dict[str, Any], response.json())
+    event = await ws_command("system_health/info", wait_event=True)
+    data = (event or {}).get("data", {}) if isinstance(event, dict) else {}
+    return {domain: details.get("info", details) for domain, details in data.items()}
 
 
 @handle_api_errors

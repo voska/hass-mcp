@@ -252,3 +252,50 @@ async def reload_scenes() -> dict[str, Any]:
     )
     response.raise_for_status()
     return cast(dict[str, Any], response.json())
+
+
+@handle_api_errors
+@invalidate_cache(pattern="scenes:*")
+async def save_scene_config(scene_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """
+    Create or replace a scene stored in Home Assistant's scene configuration.
+
+    Args:
+        scene_id: The scene's configuration ID (the "id" attribute of the scene entity,
+            not its entity ID).
+        config: The scene configuration: name and entities (entity ID mapped to the
+            state or attributes to restore), and optionally icon.
+
+    Returns:
+        Result dictionary from Home Assistant.
+    """
+    if "entities" not in config:
+        return {"error": "A scene configuration needs 'entities'."}
+    client = await get_client()
+    response = await client.post(
+        f"{HA_URL}/api/config/scene/config/{scene_id}",
+        headers=get_ha_headers(),
+        json={"id": scene_id, **config},
+    )
+    response.raise_for_status()
+    return {"status": "saved", "scene_id": scene_id, **response.json()}
+
+
+@handle_api_errors
+@invalidate_cache(pattern="scenes:*")
+async def delete_scene(scene_id: str) -> dict[str, Any]:
+    """
+    Delete a scene stored in Home Assistant's scene configuration.
+
+    Args:
+        scene_id: The scene's configuration ID (the "id" attribute of the scene entity).
+
+    Returns:
+        Status dictionary.
+    """
+    client = await get_client()
+    response = await client.delete(
+        f"{HA_URL}/api/config/scene/config/{scene_id}", headers=get_ha_headers()
+    )
+    response.raise_for_status()
+    return {"status": "deleted", "scene_id": scene_id}

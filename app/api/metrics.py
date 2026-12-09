@@ -17,6 +17,7 @@ import logging
 import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -81,6 +82,15 @@ def is_configured() -> bool:
     return bool(config.VM_URL)
 
 
+def _safe_url() -> str:
+    """Return VM_URL without credentials or query string, for messages and logs."""
+    parts = urlsplit(config.VM_URL)
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return f"{parts.scheme}://{host}{parts.path}"
+
+
 async def _get_client() -> httpx.AsyncClient:
     """Return the shared HTTP client for VictoriaMetrics."""
     global _client
@@ -125,7 +135,7 @@ async def _get(path: str, params: dict[str, Any]) -> Any:
             "VictoriaMetrics did not answer in time. Narrow the time range or use a larger step."
         ) from e
     except httpx.RequestError as e:
-        raise MetricsError(f"Cannot reach VictoriaMetrics at {config.VM_URL}: {e}") from e
+        raise MetricsError(f"Cannot reach VictoriaMetrics at {_safe_url()}: {e}") from e
 
     try:
         body = response.json()

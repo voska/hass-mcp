@@ -9,7 +9,7 @@ from typing import Any, cast
 from app.api.entities import get_entities, get_entity_state
 from app.config import HA_URL, get_ha_headers
 from app.core import get_client
-from app.core.cache.decorator import cached
+from app.core.cache.decorator import cached, invalidate_cache
 from app.core.cache.ttl import TTL_LONG
 from app.core.decorators import handle_api_errors
 
@@ -111,7 +111,7 @@ async def get_script_config(script_id: str) -> dict[str, Any]:
     try:
         client = await get_client()
         response = await client.get(
-            f"{HA_URL}/api/config/scripts/{script_id}",
+            f"{HA_URL}/api/config/script/config/{script_id}",
             headers=get_ha_headers(),
         )
         if response.status_code == 200:
@@ -186,3 +186,54 @@ async def reload_scripts() -> dict[str, Any]:
     )
     response.raise_for_status()
     return cast(dict[str, Any], response.json())
+
+
+@handle_api_errors
+@invalidate_cache(pattern="scripts:*")
+async def save_script(script_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """
+    Create or replace a script.
+
+    Args:
+        script_id: The script ID (without the 'script.' prefix).
+        config: The script configuration: alias, sequence, and optionally mode, icon,
+            description, fields and variables.
+
+    Returns:
+        Result dictionary from Home Assistant.
+
+    Examples:
+        await save_script("good_night", {"alias": "Good night", "sequence": [...]})
+    """
+    script_id = script_id.removeprefix("script.")
+    if "sequence" not in config:
+        return {"error": "A script configuration needs a 'sequence'."}
+    client = await get_client()
+    response = await client.post(
+        f"{HA_URL}/api/config/script/config/{script_id}",
+        headers=get_ha_headers(),
+        json=config,
+    )
+    response.raise_for_status()
+    return {"status": "saved", "script_id": script_id, **response.json()}
+
+
+@handle_api_errors
+@invalidate_cache(pattern="scripts:*")
+async def delete_script(script_id: str) -> dict[str, Any]:
+    """
+    Delete a script created in the UI.
+
+    Args:
+        script_id: The script ID (without the 'script.' prefix).
+
+    Returns:
+        Status dictionary.
+    """
+    script_id = script_id.removeprefix("script.")
+    client = await get_client()
+    response = await client.delete(
+        f"{HA_URL}/api/config/script/config/{script_id}", headers=get_ha_headers()
+    )
+    response.raise_for_status()
+    return {"status": "deleted", "script_id": script_id}

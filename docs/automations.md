@@ -146,3 +146,17 @@ Validate an automation configuration before creating it.
 "Show me recent failures for 'Temperature Alert'"
 "Validate this automation configuration before creating it"
 ```
+
+## Traces: why did it (not) run?
+
+`get_traces` reads the step-by-step record Home Assistant keeps for the last runs of an
+automation or a script.
+
+- `get_traces("automation.morning_lights")` lists the recent runs with their outcome
+  (`finished`, `failed_conditions`, `error`, `aborted`...), trigger and error.
+- `get_traces("automation.morning_lights", run_id="...")` returns one run's steps: each
+  trigger, condition and action with its result and any error.
+- `get_traces("script.good_night", domain="script")` does the same for a script.
+
+Home Assistant keeps the last 5 runs by default, and none for automations defined in YAML
+without an `id`.

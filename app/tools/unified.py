@@ -19,6 +19,7 @@ from app.api import (
     calendars,
     devices,
     diagnostics,
+    entity_registry,
     events,
     floors,
     helpers,
@@ -59,6 +60,7 @@ ITEM_TYPE_MODULES = {
     "backup": backups,
     "label": labels,
     "floor": floors,
+    "entity": entity_registry,
 }
 
 # Mapping of item types to their list functions
@@ -273,6 +275,139 @@ async def get_item(item_type: str, item_id: str) -> dict[str, Any]:
         return {"error": f"Failed to get {item_type} item {item_id}: {str(e)}"}
 
 
+async def _create_item(
+    item_type: str, item_id: str | None, config: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Handle manage_item(action="create")."""
+    if not config:
+        return {"error": "config is required for create action"}
+    if item_type == "automation":
+        return await automations.create_automation(config)
+    if item_type == "scene":
+        return await scenes.create_scene(
+            config.get("name", ""), config.get("entity_ids", []), config.get("states")
+        )
+    if item_type == "area":
+        return await areas.create_area(
+            config.get("name", ""),
+            config.get("aliases"),
+            config.get("picture"),
+            config.get("floor_id"),
+            config.get("icon"),
+            config.get("labels"),
+        )
+    if item_type == "floor":
+        return await floors.create_floor(
+            config.get("name", ""),
+            config.get("level"),
+            config.get("icon"),
+            config.get("aliases"),
+        )
+    if item_type == "label":
+        return await labels.create_label(
+            config.get("name", ""),
+            config.get("color"),
+            config.get("icon"),
+            config.get("description"),
+        )
+    if item_type == "script":
+        if not item_id:
+            return {"error": "item_id (the script ID) is required to create a script"}
+        return await scripts.save_script(item_id, config)
+    if item_type == "zone":
+        return await zones.create_zone(
+            config.get("name", ""),
+            config.get("latitude"),
+            config.get("longitude"),
+            config.get("radius"),
+            config.get("icon"),
+            config.get("passive", False),
+        )
+    if item_type == "tag":
+        return await tags.create_tag(config.get("tag_id", ""), config.get("name", ""))
+    if item_type == "backup":
+        return await backups.create_backup(
+            config.get("name", ""), config.get("password"), config.get("full", True)
+        )
+    return {"error": f"Create action not supported for {item_type}"}
+
+
+async def _update_item(
+    item_type: str, item_id: str | None, config: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Handle manage_item(action="update")."""
+    if not item_id:
+        return {"error": "item_id is required for update action"}
+    if not config:
+        return {"error": "config is required for update action"}
+    if item_type == "automation":
+        return await automations.update_automation(item_id, config)
+    if item_type == "scene":
+        return await scenes.save_scene_config(item_id, config)
+    if item_type == "script":
+        return await scripts.save_script(item_id, config)
+    if item_type == "area":
+        return await areas.update_area(
+            item_id,
+            config.get("name"),
+            config.get("aliases"),
+            config.get("picture"),
+            config.get("floor_id"),
+            config.get("icon"),
+            config.get("labels"),
+        )
+    if item_type == "floor":
+        return await floors.update_floor(item_id, config)
+    if item_type == "label":
+        return await labels.update_label(item_id, config)
+    if item_type == "entity":
+        return await entity_registry.update_entity(item_id, config)
+    if item_type == "device":
+        return await entity_registry.update_device(item_id, config)
+    if item_type == "zone":
+        return await zones.update_zone(
+            item_id,
+            config.get("name"),
+            config.get("latitude"),
+            config.get("longitude"),
+            config.get("radius"),
+            config.get("icon"),
+            config.get("passive"),
+        )
+    return {"error": f"Update action not supported for {item_type}"}
+
+
+async def _delete_item(
+    item_type: str, item_id: str | None, config: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Handle manage_item(action="delete")."""
+    if not item_id:
+        return {"error": "item_id is required for delete action"}
+    if item_type == "automation":
+        return await automations.delete_automation(item_id)
+    if item_type == "scene":
+        return await scenes.delete_scene(item_id)
+    if item_type == "script":
+        return await scripts.delete_script(item_id)
+    if item_type == "area":
+        return await areas.delete_area(item_id)
+    if item_type == "floor":
+        return await floors.delete_floor(item_id)
+    if item_type == "label":
+        return await labels.delete_label(item_id)
+    if item_type == "entity":
+        return await entity_registry.remove_entity(item_id)
+    if item_type == "device":
+        return await entity_registry.remove_device(item_id, (config or {}).get("config_entry_id"))
+    if item_type == "zone":
+        return await zones.delete_zone(item_id)
+    if item_type == "tag":
+        return await tags.delete_tag(item_id)
+    if item_type == "backup":
+        return await backups.delete_backup(item_id)
+    return {"error": f"Delete action not supported for {item_type}"}
+
+
 async def manage_item(
     action: str,
     item_type: str,
@@ -298,7 +433,22 @@ async def manage_item(
             - "activate": Activate an item (requires item_id)
             - "reload": Reload items (item_id optional)
         item_type: Type of item. Options:
-            - "automation", "script", "scene", "area", "zone", "tag", "helper", "calendar", "backup"
+            - "automation": create, update, delete, enable, disable, trigger
+            - "script": create (item_id = new script ID), update, delete, reload
+            - "scene": create, update, delete, activate, reload
+            - "area": create, update, delete (config: name, aliases, picture, floor_id,
+              icon, labels)
+            - "floor": create, update, delete (config: name, level, icon, aliases)
+            - "label": create, update, delete (config: name, color, icon, description)
+            - "zone": create, update, delete (config: name, latitude, longitude, radius,
+              icon, passive)
+            - "entity": update, delete, enable, disable. Update config: name, icon,
+              area_id, new_entity_id (rename), labels, aliases, device_class, hidden_by.
+              A null value clears the field.
+            - "device": update, delete, enable, disable. Update config: name_by_user,
+              area_id, labels.
+            - "tag": create, delete
+            - "backup": create, delete
         item_id: Item ID (required for most actions except create and reload)
         config: Configuration dictionary (required for create/update)
 
@@ -312,6 +462,11 @@ async def manage_item(
         action="enable", item_type="automation", item_id="turn_on_lights" - Enable automation
         action="trigger", item_type="automation", item_id="turn_on_lights" - Trigger automation
         action="activate", item_type="scene", item_id="living_room_dim" - Activate scene
+        action="create", item_type="area", config={"name": "Office", "floor_id": "first_floor"}
+        action="update", item_type="entity", item_id="light.lamp", config={"area_id": "office"}
+        action="update", item_type="entity", item_id="light.lamp",
+            config={"new_entity_id": "light.desk_lamp", "name": "Desk lamp"} - Rename
+        action="disable", item_type="entity", item_id="sensor.noisy"
     """
     logger.info(f"Managing {item_type} item: action={action}, item_id={item_id}")
 
@@ -324,81 +479,21 @@ async def manage_item(
 
     try:
         if action == "create":
-            if not config:
-                return {"error": "config is required for create action"}
-            if item_type == "automation":
-                return await automations.create_automation(config)
-            if item_type == "scene":
-                return await scenes.create_scene(
-                    config.get("name", ""), config.get("entity_ids", []), config.get("states")
-                )
-            if item_type == "area":
-                return await areas.create_area(
-                    config.get("name", ""), config.get("aliases"), config.get("picture")
-                )
-            if item_type == "zone":
-                return await zones.create_zone(
-                    config.get("name", ""),
-                    config.get("latitude"),
-                    config.get("longitude"),
-                    config.get("radius"),
-                    config.get("icon"),
-                    config.get("passive", False),
-                )
-            if item_type == "tag":
-                return await tags.create_tag(config.get("tag_id", ""), config.get("name", ""))
-            if item_type == "backup":
-                return await backups.create_backup(
-                    config.get("name", ""), config.get("password"), config.get("full", True)
-                )
-            return {"error": f"Create action not supported for {item_type}"}
-
+            return await _create_item(item_type, item_id, config)
         if action == "update":
-            if not item_id:
-                return {"error": "item_id is required for update action"}
-            if not config:
-                return {"error": "config is required for update action"}
-            if item_type == "automation":
-                return await automations.update_automation(item_id, config)
-            if item_type == "scene":
-                return {"error": "Scene update not directly supported - use create/delete pattern"}
-            if item_type == "area":
-                return await areas.update_area(
-                    item_id, config.get("name"), config.get("aliases"), config.get("picture")
-                )
-            if item_type == "zone":
-                return await zones.update_zone(
-                    item_id,
-                    config.get("name"),
-                    config.get("latitude"),
-                    config.get("longitude"),
-                    config.get("radius"),
-                    config.get("icon"),
-                )
-            return {"error": f"Update action not supported for {item_type}"}
-
+            return await _update_item(item_type, item_id, config)
         if action == "delete":
-            if not item_id:
-                return {"error": "item_id is required for delete action"}
-            if item_type == "automation":
-                return await automations.delete_automation(item_id)
-            if item_type == "scene":
-                return {"error": "Scene deletion not directly supported via API"}
-            if item_type == "area":
-                return await areas.delete_area(item_id)
-            if item_type == "zone":
-                return await zones.delete_zone(item_id)
-            if item_type == "tag":
-                return await tags.delete_tag(item_id)
-            if item_type == "backup":
-                return await backups.delete_backup(item_id)
-            return {"error": f"Delete action not supported for {item_type}"}
+            return await _delete_item(item_type, item_id, config)
 
         if action == "enable":
             if not item_id:
                 return {"error": "item_id is required for enable action"}
             if item_type == "automation":
                 return await automations.enable_automation(item_id)
+            if item_type == "entity":
+                return await entity_registry.update_entity(item_id, {"disabled_by": None})
+            if item_type == "device":
+                return await entity_registry.update_device(item_id, {"disabled_by": None})
             return {"error": f"Enable action not supported for {item_type}"}
 
         if action == "disable":
@@ -406,6 +501,10 @@ async def manage_item(
                 return {"error": "item_id is required for disable action"}
             if item_type == "automation":
                 return await automations.disable_automation(item_id)
+            if item_type == "entity":
+                return await entity_registry.update_entity(item_id, {"disabled_by": "user"})
+            if item_type == "device":
+                return await entity_registry.update_device(item_id, {"disabled_by": "user"})
             return {"error": f"Disable action not supported for {item_type}"}
 
         if action == "trigger":
