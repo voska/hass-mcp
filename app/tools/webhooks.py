@@ -81,5 +81,5 @@ async def test_webhook_tool(
         - Use to debug webhook configurations
         - Check webhook response to verify it's working correctly
     """
-    logger.info(f"Testing webhook: {webhook_id}" + (f" with payload: {payload}" if payload else ""))
+    logger.info("Testing webhook" + (f" with fields: {sorted(payload)}" if payload else ""))
     return await test_webhook(webhook_id, payload)

@@ -41,7 +41,10 @@ async def fire_event_tool(
         - Document custom event types for team members
         - Use events for inter-component communication
     """
-    logger.info(f"Firing event: {event_type}" + (f" with data: {event_data}" if event_data else ""))
+    logger.info(
+        f"Firing event: {event_type}"
+        + (f" with fields: {sorted(event_data)}" if event_data else "")
+    )
     return await fire_event(event_type, event_data)
 
 

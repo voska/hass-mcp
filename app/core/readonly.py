@@ -97,7 +97,6 @@ _SAFE_WS_COMMANDS = frozenset(
         "hacs/repository/info",
         "backup/info",
         "backup/details",
-        "backup/config/info",
         "backup/agents/info",
         "system_log/list",
         "logger/log_info",
@@ -119,8 +118,27 @@ _SAFE_WS_COMMANDS = frozenset(
     }
 )
 
-# Helper collections (input_boolean, counter, timer, ...) all expose "<domain>/list".
-_SAFE_WS_PATTERN = re.compile(r"^[a-z_]+/list$")
+# Helper collections expose "<domain>/list". They are named one by one: a pattern such
+# as "<anything>/list" would also allow application_credentials/list or auth/list.
+_SAFE_WS_COMMANDS |= frozenset(
+    f"{domain}/list"
+    for domain in (
+        "input_boolean",
+        "input_number",
+        "input_text",
+        "input_select",
+        "input_datetime",
+        "input_button",
+        "counter",
+        "timer",
+        "schedule",
+    )
+)
+
+# Supervisor endpoints that only read and whose answers this server filters.
+_SAFE_SUPERVISOR_ENDPOINT = re.compile(
+    r"^/(?:addons|addons/[a-z0-9_-]+/info|(?:supervisor|host|os|core|network|resolution)/info)$"
+)
 
 
 def is_read_only() -> bool:
@@ -154,11 +172,13 @@ def is_safe_ws_command(message: dict[str, Any]) -> bool:
     """
     command = str(message.get("type", ""))
     if command == "supervisor/api":
-        return str(message.get("method", "get")).lower() == "get"
+        return str(message.get("method", "get")).lower() == "get" and bool(
+            _SAFE_SUPERVISOR_ENDPOINT.match(str(message.get("endpoint", "")))
+        )
     if command == "call_service":
         service = f"{message.get('domain')}/{message.get('service')}"
         return service in _SAFE_SERVICES
-    return command in _SAFE_WS_COMMANDS or bool(_SAFE_WS_PATTERN.match(command))
+    return command in _SAFE_WS_COMMANDS
 
 
 def check_http_request(method: str, url: str) -> None:

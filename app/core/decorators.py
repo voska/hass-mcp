@@ -12,7 +12,9 @@ from typing import Any, TypeVar, cast
 import httpx
 
 from app.config import HA_TOKEN, HA_URL
+from app.core.egress import EgressError
 from app.core.readonly import ReadOnlyError
+from app.core.redact import redact
 from app.core.websocket import HassWebSocketError
 
 logger = logging.getLogger(__name__)
@@ -86,7 +88,7 @@ def handle_api_errors(func: F) -> F:
             )
         except httpx.RequestError as e:
             return format_error(f"Error connecting to Home Assistant: {str(e)}")
-        except (ReadOnlyError, HassWebSocketError) as e:
+        except (ReadOnlyError, EgressError, HassWebSocketError) as e:
             return format_error(str(e))
         except Exception as e:
             return format_error(f"Unexpected error: {str(e)}")
@@ -99,7 +101,8 @@ def async_handler(command_type: str):
     Simple decorator that logs command execution.
 
     This decorator adds logging to async functions, typically MCP tools,
-    to track when commands are executed.
+    to track when commands are executed. It is also where credentials are removed
+    from what a tool or resource returns (see ``app.core.redact``).
 
     Args:
         command_type: The type of command (for logging)
@@ -118,7 +121,8 @@ def async_handler(command_type: str):
         @functools.wraps(func)
         async def wrapper(*args: Any, **kwargs: Any) -> T:
             logger.info(f"Executing command: {command_type}")
-            return await func(*args, **kwargs)
+            # Every tool and resource result passes here on its way to the model.
+            return cast(T, redact(await func(*args, **kwargs)))
 
         return cast(Callable[..., Awaitable[T]], wrapper)
 

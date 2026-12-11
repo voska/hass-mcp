@@ -10,6 +10,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Credentials must not reach the logs either.
+from app.core.redact import install_log_redaction
+
+install_log_redaction()
+
 # Create an MCP server
 from mcp.server.fastmcp import FastMCP
 

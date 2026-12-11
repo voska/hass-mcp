@@ -58,7 +58,10 @@ class FileCacheBackend(CacheBackend):
 
         # Create cache directory if it doesn't exist
         try:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            self.cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # Cached answers hold Home Assistant data: keep them private to this user.
+            # Entries are also read back with pickle, so nobody else may write here.
+            self.cache_dir.chmod(0o700)
             logger.info(f"Initialized file cache backend at {self.cache_dir}")
         except Exception as e:
             logger.error(f"Failed to create cache directory {self.cache_dir}: {e}", exc_info=True)

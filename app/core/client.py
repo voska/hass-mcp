@@ -4,16 +4,43 @@ This module provides a persistent HTTP client for Home Assistant API calls.
 """
 
 import logging
+from typing import Any
 
 import httpx
 
 from app.config import get_ssl_verify_value
+from app.core.egress import check_http_endpoint, check_raw_url
 from app.core.readonly import check_http_request
 
 logger = logging.getLogger(__name__)
 
 # HTTP client instance
 _client: httpx.AsyncClient | None = None
+
+
+def guard_raw_urls(client: httpx.AsyncClient) -> None:
+    """Make a client inspect each URL before it is normalised.
+
+    Identifiers supplied by the MCP client are interpolated into URLs. httpx silently
+    resolves ``..`` segments, so the check has to happen on the raw string, before the
+    request is built.
+    """
+    build_request = client.build_request
+
+    def guarded(method: str, url: httpx.URL | str, **kwargs: Any) -> httpx.Request:
+        check_raw_url(str(url))
+        return build_request(method, url, **kwargs)
+
+    client.build_request = guarded  # type: ignore[method-assign]
+
+
+async def enforce_known_endpoint(request: httpx.Request) -> None:
+    """Request hook: only known Home Assistant endpoints may be called.
+
+    Raises:
+        EgressError: If the request is not on the endpoint allowlist.
+    """
+    check_http_endpoint(request.method, str(request.url))
 
 
 async def enforce_read_only(request: httpx.Request) -> None:
@@ -53,8 +80,9 @@ async def get_client() -> httpx.AsyncClient:
         _client = httpx.AsyncClient(
             timeout=10.0,
             verify=ssl_verify,
-            event_hooks={"request": [enforce_read_only]},
+            event_hooks={"request": [enforce_known_endpoint, enforce_read_only]},
         )
+        guard_raw_urls(_client)
     return _client
 
 

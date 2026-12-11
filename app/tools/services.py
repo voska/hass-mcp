@@ -52,7 +52,9 @@ async def call_service_tool(
         - domain='homeassistant', service='reload_core_config'
         - domain='script', service='reload'
     """
-    logger.info(f"Calling Home Assistant service: {domain}.{service} with data: {data}")
+    logger.info(
+        f"Calling Home Assistant service: {domain}.{service} with fields: {sorted(data or {})}"
+    )
     return await call_service(domain, service, data or {}, return_response=return_response)
 
 

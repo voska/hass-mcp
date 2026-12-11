@@ -58,6 +58,7 @@ nav:
     - Installation: getting-started.md
     - Configuration: configuration.md
     - Read-Only Mode: read-only.md
+    - Protecting Secrets: security.md
   - Tools:
     - Entities: entities.md
     - Automations: automations.md

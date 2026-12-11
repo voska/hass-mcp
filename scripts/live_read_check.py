@@ -12,6 +12,7 @@ Exit code 0 when every check passes.
 """
 
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -45,8 +46,10 @@ from app.api import (  # noqa: E402
     zones,
 )
 from app.api import logger as log_levels  # noqa: E402
-from app.api.entities import get_entities  # noqa: E402
+from app.api.entities import get_entities, get_entity_state  # noqa: E402
+from app.api.templates import test_template  # noqa: E402
 from app.core.readonly import ReadOnlyError  # noqa: E402
+from app.core.redact import is_secret_key, redact  # noqa: E402
 from app.core.websocket import cleanup_websocket, ws_command  # noqa: E402
 from app.tools.history import get_history  # noqa: E402
 
@@ -92,6 +95,41 @@ async def main() -> int:  # noqa: PLR0915, PLR0912
         results.append(("read-only guard refuses a write", False, "the write was sent"))
     except ReadOnlyError:
         results.append(("read-only guard refuses a write", True, "refused"))
+
+    # Secret controls. Only counts are printed, never a value.
+    traversal = await get_entity_state("x/../../config")
+    refused = isinstance(traversal, dict) and "Refused" in str(traversal.get("error", ""))
+    results.append(("crafted entity ID is refused", refused, "refused" if refused else "sent"))
+
+    raw_states = await get_entities(lean=False, limit=0)
+    secrets_found = {
+        str(value)
+        for state in raw_states
+        for key, value in (state.get("attributes") or {}).items()
+        if is_secret_key(key) and isinstance(value, str) and len(value) >= 16
+    }
+    leaked = [value for value in secrets_found if value in json.dumps(redact(raw_states))]
+    results.append(
+        (
+            "entity credentials are redacted",
+            not leaked,
+            f"{len(secrets_found)} credentials in raw states, {len(leaked)} after redaction",
+        )
+    )
+
+    named = await test_template(
+        "{{ states.camera | map(attribute='attributes.access_token') | list }}"
+    )
+    results.append(
+        ("template naming a credential is refused", "error" in named, str(named.get("error"))[:40])
+    )
+    dump = await test_template("{{ states.camera | map(attribute='attributes') | list }}")
+    dumped = json.dumps(redact(dump))
+    leaked = [value for value in secrets_found if value in dumped]
+    results.append(
+        ("template dump carries no credential", not leaked, f"{len(leaked)} credentials in output")
+    )
+    await check("ordinary template", test_template("{{ states | count }}"))
 
     await check("states", get_entities(lean=True, limit=0))
     area_list = await check("areas", areas.get_areas())

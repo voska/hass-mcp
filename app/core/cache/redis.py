@@ -35,6 +35,7 @@ except ImportError:
     RedisTimeoutError = Exception  # type: ignore[assignment, misc]
 
 from app.core.cache.backend import CacheBackend
+from app.core.redact import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ class RedisCacheBackend(CacheBackend):
 
                 # Test connection
                 await self._client.ping()
-                logger.info(f"Connected to Redis at {self.url}")
+                logger.info(f"Connected to Redis at {redact_text(self.url)}")
             except Exception as e:
                 logger.error(f"Failed to connect to Redis: {e}", exc_info=True)
                 raise

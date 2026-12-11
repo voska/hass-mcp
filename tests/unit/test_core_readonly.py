@@ -96,7 +96,10 @@ class TestHttpGuard:
         with patch.object(client_module, "_client", None):
             await real_get_client()
             hooks = httpx.AsyncClient.call_args.kwargs["event_hooks"]["request"]
-            assert [hook.__name__ for hook in hooks] == ["enforce_read_only"]
+            assert [hook.__name__ for hook in hooks] == [
+                "enforce_known_endpoint",
+                "enforce_read_only",
+            ]
 
 
 class TestWebSocketGuard:
@@ -134,6 +137,14 @@ class TestWebSocketGuard:
             {"type": "fire_event", "event_type": "x"},
             {"type": "backup/generate"},
             {"type": "something/unknown"},
+            # "<anything>/list" is not a read by itself: these hold credentials.
+            {"type": "application_credentials/list"},
+            {"type": "auth/list"},
+            {"type": "backup/config/info"},
+            # Supervisor reads are limited to the endpoints this server filters.
+            {"type": "supervisor/api", "endpoint": "/addons/core_ssh/options/config"},
+            {"type": "supervisor/api", "endpoint": "/backups/abc/download"},
+            {"type": "supervisor/api", "endpoint": "/addons/../auth"},
             {"type": ""},
             {},
         ],

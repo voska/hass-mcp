@@ -377,6 +377,12 @@ register_tool(mcp, "manage_thing", my_domain.manage_thing, write_actions={"actio
 - With `HASS_MCP_READ_ONLY=true` every HTTP request and WebSocket command is checked
   against an allowlist in `app/core/readonly.py`. **A new read command must be added to
   that allowlist**, or it is refused. Never add a command that changes anything.
+- Every REST call made with `get_client()` is checked against an endpoint allowlist in
+  `app/core/egress.py`, in every mode. **A new REST endpoint must be added there**, with
+  the narrowest pattern that fits. Pass query parameters with `params=`, never inside the
+  URL string: a `?` in the URL is refused.
+- Every tool and resource result is redacted by `async_handler` (`app/core/redact.py`).
+  Do not return credentials on purpose and do not log payloads. See `docs/security.md`.
 - In unit tests use the `fake_ws` fixture (`tests/conftest.py`).
 - `scripts/live_read_check.py` exercises every read path against a real instance with
   read-only mode forced on. Extend it when adding a read. Never test writes against a

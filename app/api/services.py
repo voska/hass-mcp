@@ -94,10 +94,11 @@ async def call_service(
 
     client = await get_client()
     url = f"{HA_URL}/api/services/{domain}/{service}"
-    if return_response:
-        url += "?return_response"
+    # Query parameters are passed apart from the URL: the URL itself must not carry any
+    # (see app.core.egress).
+    params = {"return_response": ""} if return_response else None
 
-    response = await client.post(url, headers=get_ha_headers(), json=data)
+    response = await client.post(url, headers=get_ha_headers(), json=data, params=params)
     response.raise_for_status()
     return cast(dict[str, Any], response.json())
 

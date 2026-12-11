@@ -115,7 +115,7 @@ class TestCommands:
     async def test_connection_is_reused_and_ids_increase(self, hass):
         socket = HassWebSocket()
         try:
-            await socket.command("a/list")
+            await socket.command("tag/list")
             await socket.command("b/list")
             assert hass.connections == 1
             assert [m["id"] for m in hass.received] == [1, 2]
@@ -145,9 +145,9 @@ class TestCommands:
     async def test_read_is_retried_after_a_dropped_connection(self, hass):
         socket = HassWebSocket()
         try:
-            await socket.command("a/list")
+            await socket.command("tag/list")
             hass.drop_next = True
-            assert await socket.command("b/list") == {"echo": "b/list"}
+            assert await socket.command("zone/list") == {"echo": "zone/list"}
             assert hass.connections == 2
         finally:
             await socket.close()
@@ -171,7 +171,7 @@ class TestCommands:
             patch("app.config.HA_TOKEN", "bad"),
             pytest.raises(HassWebSocketError, match="Authentication failed"),
         ):
-            await socket.command("a/list")
+            await socket.command("tag/list")
 
     @pytest.mark.asyncio
     async def test_missing_token(self, hass):

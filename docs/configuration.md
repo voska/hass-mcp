@@ -37,6 +37,7 @@ Hass-MCP uses the following environment variables:
 ### Safety and long-term data
 
 - **`HASS_MCP_READ_ONLY`**: Refuse every change to Home Assistant (default: `false`). See [Read-Only Mode](read-only.md).
+- **`HASS_MCP_REDACT`**, **`HASS_MCP_REDACT_ALLOW`**, **`HASS_MCP_REDACT_LOCATION`**, **`HASS_MCP_TEMPLATES`**: Control what credentials the model can read (redaction is on by default). See [Protecting Secrets](security.md).
 - **`VM_URL`**: VictoriaMetrics URL for long-term data, e.g. `http://homeassistant.local:8428` (default: not set). See [History & Long-Term Data](history-metrics.md).
 - **`VM_USERNAME`** / **`VM_PASSWORD`** or **`VM_TOKEN`**: Optional VictoriaMetrics authentication.
 - **`VM_MAX_POINTS`**: Largest number of points a metrics query returns (default: `200`).

@@ -78,7 +78,9 @@ async def entity_action(entity_id: str, action: str, params: dict[str, Any] | No
     # Prepare service data
     data = {"entity_id": entity_id, **(params or {})}
 
-    logger.info(f"Performing action '{action}' on entity: {entity_id} with params: {params}")
+    logger.info(
+        f"Performing action '{action}' on entity: {entity_id} with fields: {sorted(params or {})}"
+    )
     return await call_service(domain, service, data)
 
 
