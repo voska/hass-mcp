@@ -333,7 +333,7 @@ Hass-MCP provides the following resource endpoints:
 ### Running Tests
 
 ```bash
-uv run pytest tests/
+uv run --extra test pytest tests/
 ```
 
 ## License
