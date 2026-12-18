@@ -124,7 +124,7 @@ Hass-MCP enables AI assistants like Claude to interact directly with your Home A
    d. Replace `YOUR_LONG_LIVED_TOKEN` with your actual Home Assistant long-lived access token
    e. Update the `HA_URL`:
 
-   - If running Home Assistant on the same machine: use `http://host.docker.internal:8123` (Docker Desktop on Mac/Windows)
+   - If Home Assistant is listening on the same machine: use `http://localhost:8123`. The `uvx` process runs on the host, not inside Docker.
    - If running Home Assistant on another machine: use the actual IP or hostname
 
    f. Save the file and restart Claude Desktop
