@@ -24,7 +24,7 @@ permissions: {}
 
 jobs:
   test:
-    uses: ./.github/workflows/test.yml
+    uses: ./.github/workflows/test-publish.yml
 
   build:
     name: Build sdist + wheel
