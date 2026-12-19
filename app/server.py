@@ -156,8 +156,7 @@ async def get_entity_resource(entity_id: str) -> str:
     """
     logger.info(f"Getting entity resource: {entity_id}")
     
-    # Get the entity state with caching (using lean format for token efficiency)
-    state = await get_entity_state(entity_id, use_cache=True, lean=True)
+    state = await get_entity_state(entity_id, lean=True)
     
     # Check if there was an error
     if "error" in state:
@@ -421,6 +420,42 @@ async def get_entities_by_area(
     }
 
 
+# An entity_id or friendly_name seldom contains the kind of device, such as
+# "lamp" in "kitchen lamp". A search with that word then finds no entity.
+# This map gives the domain that each kind word usually means.
+KIND_WORDS = {
+    "light": "light", "lights": "light", "lamp": "light", "lamps": "light",
+    "switch": "switch", "switches": "switch",
+    "fan": "fan", "fans": "fan",
+    "lock": "lock", "locks": "lock",
+    "cover": "cover", "blind": "cover", "blinds": "cover",
+    "shade": "cover", "shades": "cover",
+    "thermostat": "climate",
+    "camera": "camera", "cameras": "camera",
+    "vacuum": "vacuum",
+    "scene": "scene", "script": "script", "automation": "automation",
+}
+
+
+def split_kind_word(query: str) -> Optional[tuple[str, str]]:
+    """Return the rest of the query and a domain when the last word is a kind word."""
+    words = query.lower().split()
+    if len(words) < 2 or words[-1] not in KIND_WORDS:
+        return None
+    return " ".join(words[:-1]), KIND_WORDS[words[-1]]
+
+
+async def search_entities(query: str, limit: int) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
+    """Search entities. If none match, search again without the last kind word, in its domain."""
+    entities = await get_entities(search_query=query, limit=limit, lean=True)
+    kind = split_kind_word(query)
+    if entities or not kind:
+        return entities
+    rest, domain = kind
+    logger.info(f"No match for '{query}'; retrying '{rest}' in domain '{domain}'")
+    return await get_entities(domain=domain, search_query=rest, limit=limit, lean=True)
+
+
 @mcp.tool()
 @async_handler("search_entities_tool")
 async def search_entities_tool(query: str, limit: int = 20) -> Dict[str, Any]:
@@ -430,6 +465,8 @@ async def search_entities_tool(query: str, limit: int = 20) -> Dict[str, Any]:
     Args:
         query: The search query to match against entity IDs, names, and attributes.
               (Note: Does not support wildcards. To get all entities, leave this blank or use list_entities tool)
+              If no entity matches and the last word is a kind of device ("porch light",
+              "desk lamp"), the tool searches again without that word, in that domain.
         limit: Maximum number of results to return (default: 20)
     
     Returns:
@@ -504,7 +541,7 @@ async def search_entities_tool(query: str, limit: int = 20) -> Dict[str, Any]:
         }
     
     # Normal search with non-empty query
-    entities = await get_entities(search_query=query, limit=limit, lean=True)
+    entities = await search_entities(query, limit)
     
     # Check if there was an error
     if isinstance(entities, dict) and "error" in entities:
@@ -597,7 +634,7 @@ async def search_entities_resource_with_limit(query: str, limit: str) -> str:
     if not query or not query.strip():
         return "# Entity Search\n\nError: No search query provided"
     
-    entities = await get_entities(search_query=query, limit=limit_int, lean=True)
+    entities = await search_entities(query, limit_int)
     
     # Check if there was an error
     if isinstance(entities, dict) and "error" in entities:
@@ -738,7 +775,7 @@ async def get_entity_resource_detailed(entity_id: str) -> str:
     logger.info(f"Getting detailed entity resource: {entity_id}")
     
     # Get all fields, no filtering (detailed view explicitly requests all data)
-    state = await get_entity_state(entity_id, use_cache=True, lean=False)
+    state = await get_entity_state(entity_id, lean=False)
     
     # Check if there was an error
     if "error" in state:
@@ -954,7 +991,8 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
     
     Returns:
         A dictionary with success status, the domain/service called, and the
-        list of affected entity states returned by Home Assistant.
+        list of affected entity states returned by Home Assistant. Failed calls
+        also include an error message.
 
     Examples:
         domain='light', service='turn_on', data={'entity_id': 'light.x', 'brightness': 255}
@@ -964,12 +1002,25 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
     """
     logger.info(f"Calling Home Assistant service: {domain}.{service} with data: {data}")
     affected_entities = await call_service(domain, service, data or {})
-    return {
-        "success": True,
+    error = None
+    if isinstance(affected_entities, dict) and "error" in affected_entities:
+        error = affected_entities["error"]
+    elif (
+        isinstance(affected_entities, list)
+        and len(affected_entities) == 1
+        and isinstance(affected_entities[0], dict)
+        and "error" in affected_entities[0]
+    ):
+        error = affected_entities[0]["error"]
+    result = {
+        "success": error is None,
         "domain": domain,
         "service": service,
         "affected_entities": affected_entities,
     }
+    if error is not None:
+        result["error"] = error
+    return result
 
 # ---------------------------------------------------------------------------
 # Dashboard (Lovelace) editing
