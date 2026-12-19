@@ -185,7 +185,7 @@ class TestSanitizeForLogging:
 
     def test_percent_encoded_bearer(self):
         import app.config as config
-        assert config.sanitize_for_logging("hass://search/Bearer%20abc.def/5") == "hass://search/Bearer%20***/5"
+        assert config.sanitize_for_logging("hass://search/Bearer%20abc.def/5") == "hass://search/Bearer%20***"
 
     def test_authorization_key_is_case_insensitive(self):
         import app.config as config

@@ -20,9 +20,11 @@ HASS_MCP_BACKUP_DIR: str = os.environ.get(
 
 MIN_TOKEN_LENGTH = 16
 REDACTED = "***"
-_BEARER = re.compile(r"(Bearer\s+)[\w\-.~+/]+=*", re.IGNORECASE)
+_SPACE = r"(?:\s|%20)"  # resource URIs arrive percent-encoded
+_BEARER = re.compile(rf"(Bearer{_SPACE}+)[\w\-.~+/]+=*", re.IGNORECASE)
 _AUTHORIZATION = re.compile(
-    r"""(authorization['"]?\s*[:=]\s*['"]?(?:[A-Za-z][\w-]*\s+)?)[^\r\n'"]+""", re.IGNORECASE
+    rf"""(authorization['"]?{_SPACE}*(?:[:=]|%3A){_SPACE}*['"]?(?:[A-Za-z][\w-]*{_SPACE}+)?)[^\r\n'"]+""",
+    re.IGNORECASE,
 )
 
 
