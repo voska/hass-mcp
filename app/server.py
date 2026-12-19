@@ -1593,10 +1593,13 @@ async def get_history(
     logger.info(f"Getting history for entity: {entity_id}, hours: {hours}")
 
     try:
-        history_data = await get_entity_history(entity_id, hours)
+        _validate_limit(limit)
+        history_data = await get_entity_history(entity_id, hours, attributes=attributes)
         return _flatten_history(
             history_data, entity_id, limit=limit, attributes=attributes
         )
+    except ValueError as e:
+        return {"entity_id": entity_id, "error": str(e), "states": [], "count": 0}
     except Exception as e:
         logger.error(f"Error processing history for {entity_id}: {str(e)}")
         return {
@@ -1607,6 +1610,11 @@ async def get_history(
         }
 
 
+def _validate_limit(limit: Optional[int]) -> None:
+    if limit is not None and limit <= 0:
+        raise ValueError("limit must be positive")
+
+
 def _downsample(points: List[Any], limit: Optional[int]) -> List[Any]:
     """Evenly thin a list down to at most `limit` items.
 
@@ -1614,7 +1622,8 @@ def _downsample(points: List[Any], limit: Optional[int]) -> List[Any]:
     is usually the interesting part. Sampling at a fixed stride keeps the shape
     of the series and always preserves the final point.
     """
-    if limit is None or limit <= 0 or len(points) <= limit:
+    _validate_limit(limit)
+    if limit is None or len(points) <= limit:
         return points
     if limit == 1:
         return [points[-1]]
@@ -1635,6 +1644,8 @@ def _trim_attributes(
     """
     if attributes is None:
         return states
+    if not attributes:
+        return [{k: v for k, v in state.items() if k != "attributes"} for state in states]
     wanted = set(attributes)
     return [
         {
@@ -1654,6 +1665,7 @@ def _flatten_history(
     attributes: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Shared formatter for get_history / get_history_range."""
+    _validate_limit(limit)
     if isinstance(history_data, dict) and "error" in history_data:
         return {
             "entity_id": entity_id,
@@ -1738,7 +1750,10 @@ async def get_history_range(
         f"Getting history range for {entity_id}: {start_time} -> {end_time or 'now'}"
     )
     try:
-        history_data = await get_entity_history_range(entity_id, start_time, end_time)
+        _validate_limit(limit)
+        history_data = await get_entity_history_range(
+            entity_id, start_time, end_time, attributes=attributes
+        )
     except ValueError as e:
         return {"entity_id": entity_id, "error": str(e), "states": [], "count": 0}
     return _flatten_history(history_data, entity_id, limit=limit, attributes=attributes)
@@ -1747,6 +1762,7 @@ async def get_history_range(
 
 def _limit_statistics(result: Any, limit: Optional[int]) -> Any:
     """Apply `limit` to a statistics result, preserving the response shape."""
+    _validate_limit(limit)
     if limit is None or not isinstance(result, dict):
         return result
     points = result.get("statistics")
@@ -1802,6 +1818,7 @@ async def get_statistics(
         f"Getting statistics for {entity_id}: last {hours}h, period={period}"
     )
     try:
+        _validate_limit(limit)
         return _limit_statistics(
             await get_entity_statistics(entity_id, hours=hours, period=period), limit
         )
@@ -1848,6 +1865,7 @@ async def get_statistics_range(
         f"{start_time} -> {end_time or 'now'}, period={period}"
     )
     try:
+        _validate_limit(limit)
         return _limit_statistics(
             await get_entity_statistics_range(
                 entity_id, start_time, end_time, period=period
