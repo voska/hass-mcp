@@ -250,13 +250,13 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `search_entities_tool`: Search for entities matching a query
 - `domain_summary_tool`: Get a summary of a domain's entities
 - `list_automations`: Get a list of all automations
-- `list_automation_traces(automation_id, limit=10)`: List recent runs, newest
-  first, with run IDs, timestamps, execution status and any errors. Use a
-  positive limit and the configured automation ID from `attributes.id` in
-  `get_entity("automation.morning_lights", detailed=True)`.
-- `get_automation_trace(automation_id, run_id)`: Inspect the trigger, conditions,
-  actions, timing and errors for a run from `list_automation_traces`. Both
-  trace tools require Home Assistant admin access.
+- `list_automation_traces`: List recent runs, newest first, with run IDs,
+  timestamps, execution status and any errors. The limit defaults to 10 and
+  must be positive. To find the automation ID, call `get_entity` with
+  `detailed=True` and read `attributes.id`.
+- `get_automation_trace`: Use a run ID from `list_automation_traces` to inspect
+  the trigger, conditions, actions, timing and errors. Both trace tools
+  require Home Assistant admin access.
 - `call_service_tool`: Call any Home Assistant service
 - `restart_ha`: Restart Home Assistant
 - `get_history`: Get the state history of an entity (last N hours)
