@@ -30,8 +30,12 @@ _AUTHORIZATION = re.compile(
 
 def validate_config() -> None:
     """Fail fast on a malformed HA_URL or HA_TOKEN, before any request is made."""
-    parsed = urlparse(HA_URL)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname or any(c.isspace() for c in HA_URL):
+    try:
+        parsed = urlparse(HA_URL)
+        valid_url = parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
+    except ValueError:  # .hostname/.port raise on malformed input, quoting part of HA_URL
+        valid_url = False
+    if not valid_url or any(c.isspace() for c in HA_URL):
         raise ValueError(
             "HA_URL must be an http:// or https:// URL with a hostname and no spaces, "
             "e.g. http://homeassistant.local:8123"
