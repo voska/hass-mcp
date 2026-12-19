@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import truststore
 
 from app.areas import get_area, get_all_areas
-from app.config import HA_URL, HA_TOKEN, get_ha_headers
+from app.config import HA_URL, HA_TOKEN, get_ha_headers, sanitize_for_logging
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -623,7 +623,7 @@ async def get_hass_error_log(
                 "integration_mentions": {},
             }
     except Exception as e:
-        logger.error(f"Error retrieving Home Assistant error log: {str(e)}")
+        logger.error(f"Error retrieving Home Assistant error log: {sanitize_for_logging(str(e))}")
         return {
             "error": f"Error retrieving error log: {str(e)}",
             "log_text": "",
@@ -925,5 +925,5 @@ async def get_system_overview() -> Dict[str, Any]:
         
         return overview
     except Exception as e:
-        logger.error(f"Error generating system overview: {str(e)}")
+        logger.error(f"Error generating system overview: {sanitize_for_logging(str(e))}")
         return {"error": f"Error generating system overview: {str(e)}"}

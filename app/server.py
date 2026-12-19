@@ -22,6 +22,7 @@ from app.hass import (
     get_entity_statistics, get_entity_statistics_range,
 )
 from app import lovelace
+from app.config import sanitize_for_logging
 
 # Type variable for generic functions
 T = TypeVar('T')
@@ -139,7 +140,7 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
     # Prepare service data
     data = {"entity_id": entity_id, **(params or {})}
     
-    logger.info(f"Performing action '{action}' on entity: {entity_id} with params: {params}")
+    logger.info(f"Performing action '{action}' on entity: {entity_id} with params: {sanitize_for_logging(params)}")
     return await call_service(domain, service, data)
 
 @mcp.resource("hass://entities/{entity_id}")
@@ -959,7 +960,7 @@ async def list_automations() -> List[Dict[str, Any]]:
             
         return automations
     except Exception as e:
-        logger.error(f"Error in list_automations: {str(e)}")
+        logger.error(f"Error in list_automations: {sanitize_for_logging(str(e))}")
         return []
 
 # We already have a list_automations tool, so no need to duplicate functionality
@@ -1000,7 +1001,7 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
         domain='fan', service='set_percentage', data={'entity_id': 'fan.x', 'percentage': 50}
 
     """
-    logger.info(f"Calling Home Assistant service: {domain}.{service} with data: {data}")
+    logger.info(f"Calling Home Assistant service: {domain}.{service} with data: {sanitize_for_logging(data)}")
     affected_entities = await call_service(domain, service, data or {})
     error = None
     if isinstance(affected_entities, dict) and "error" in affected_entities:
@@ -1601,7 +1602,7 @@ async def get_history(
     except ValueError as e:
         return {"entity_id": entity_id, "error": str(e), "states": [], "count": 0}
     except Exception as e:
-        logger.error(f"Error processing history for {entity_id}: {str(e)}")
+        logger.error(f"Error processing history for {entity_id}: {sanitize_for_logging(str(e))}")
         return {
             "entity_id": entity_id,
             "error": f"Error processing history: {str(e)}",

@@ -20,7 +20,7 @@ from typing import Dict, Optional
 
 import httpx
 
-from app.config import HA_URL, get_ha_headers
+from app.config import HA_URL, get_ha_headers, sanitize_for_logging
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class AreaCache:
         except Exception as e:
             # Don't crash callers; serve stale cache and back off retry for
             # a minute to avoid hammering a flaky HA.
-            logger.warning("area cache refresh failed: %s", e)
+            logger.warning("area cache refresh failed: %s", sanitize_for_logging(str(e)))
             self._expires_at = time.monotonic() + 60
             return
 
