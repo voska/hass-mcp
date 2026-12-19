@@ -1,3 +1,9 @@
+import copy
+import itertools
+import os
+import subprocess
+import sys
+
 import pytest
 from unittest.mock import patch
 
@@ -100,6 +106,7 @@ class TestValidateConfig:
         "ftp://homeassistant.local",
         "http://",
         "",
+        "http://bad host:8123",
     ])
     def test_rejects_invalid_url(self, url):
         import app.config as config
@@ -118,6 +125,20 @@ class TestValidateConfig:
         with patch.object(config, "HA_URL", "http://localhost:8123"), patch.object(config, "HA_TOKEN", token):
             with pytest.raises(ValueError, match=message):
                 config.validate_config()
+
+    def test_url_error_does_not_echo_the_value(self):
+        secret = "eyJhbGciOiJIUzI1NiJ9.misplaced-token"
+        result = subprocess.run(
+            [sys.executable, "-m", "app"],
+            env={**os.environ, "HA_URL": secret, "HA_TOKEN": secret},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        assert "HA_URL must be an http:// or https:// URL" in result.stderr
+        assert "e.g. http://homeassistant.local:8123" in result.stderr
+        assert secret not in result.stderr
 
     def test_trailing_slash_is_normalized(self, reload_config):
         config = reload_config({"HA_URL": "http://homeassistant.local:8123/"})
@@ -171,16 +192,27 @@ class TestSanitizeForLogging:
         assert config.sanitize_for_logging(data) == data
         assert config.sanitize_for_logging(None) is None
 
-    async def test_error_log_does_not_leak_token(self, mock_get_client, caplog):
-        import app.config as config
-        from app.hass import get_system_overview
-        token = "leaky-ha-token-0123456789"
-        mock_get_client.get.side_effect = Exception(
-            f"request failed: token={token} Authorization: Bearer other-secret"
-        )
-        with patch.object(config, "HA_TOKEN", token), caplog.at_level("DEBUG"):
-            result = await get_system_overview()
-        assert "error" in result
-        assert "Error generating system overview" in caplog.text
-        assert token not in caplog.text
-        assert "other-secret" not in caplog.text
+
+HEADER_NAMES = ["Authorization", "authorization", "AUTHORIZATION"]
+SCHEMES = ["Bearer ", "Basic ", "Token ", "Negotiate ", ""]
+HEADER_SECRET = "c2VjcmV0LXZhbHVl_x.y~z+/="
+CONTAINERS = {
+    "header line": lambda name, value: f"{name}: {value}",
+    "header line in text": lambda name, value: f"GET /api\r\n{name}: {value}\r\nAccept: */*",
+    "mapping": lambda name, value: {name: value, "Accept": "*/*"},
+    "mapping repr": lambda name, value: f"request headers {dict([(name, value)])}",
+    "nested": lambda name, value: {"req": [("x", {"headers": {name: value}}), f"{name}={value}"]},
+}
+
+
+@pytest.mark.parametrize(
+    "name, scheme, container",
+    list(itertools.product(HEADER_NAMES, SCHEMES, CONTAINERS)),
+)
+def test_authorization_values_are_redacted(name, scheme, container):
+    import app.config as config
+    data = CONTAINERS[container](name, scheme + HEADER_SECRET)
+    before = copy.deepcopy(data)
+    out = config.sanitize_for_logging(data)
+    assert HEADER_SECRET not in repr(out)
+    assert data == before

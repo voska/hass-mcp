@@ -146,6 +146,27 @@ async def test_stdio_transport_end_to_end():
             await _drive_session(session)
 
 
+async def test_stdio_log_output_redacts_credentials(tmp_path):
+    """Request fields that carry credentials are redacted in the server's stderr log."""
+    secrets = ["bearer-secret-123", "basic-secret-456", SERVER_ENV["HA_TOKEN"]]
+    query = f"Bearer {secrets[0]} Authorization: Basic {secrets[1]} {secrets[2]}"
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "app"],
+        env={**os.environ, **SERVER_ENV},
+    )
+    log_path = tmp_path / "stderr.log"
+    with open(log_path, "w") as errlog:
+        async with stdio_client(params, errlog=errlog) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await session.call_tool("search_entities_tool", {"query": query})
+    log = log_path.read_text()
+    assert "Searching for entities matching" in log
+    for secret in secrets:
+        assert secret not in log
+
+
 # --- streamable HTTP transport ----------------------------------------------
 
 async def test_streamable_http_transport_end_to_end():
