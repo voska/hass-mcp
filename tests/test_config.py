@@ -3,6 +3,7 @@ import itertools
 import os
 import subprocess
 import sys
+from urllib.parse import quote
 
 import pytest
 from unittest.mock import patch
@@ -182,6 +183,10 @@ class TestSanitizeForLogging:
         }
         assert data["headers"]["Authorization"] == "Bearer xyz"
 
+    def test_percent_encoded_bearer(self):
+        import app.config as config
+        assert config.sanitize_for_logging("hass://search/Bearer%20abc.def/5") == "hass://search/Bearer%20***/5"
+
     def test_authorization_key_is_case_insensitive(self):
         import app.config as config
         assert config.sanitize_for_logging({"authorization": "Token abc"}) == {"authorization": "***"}
@@ -195,13 +200,15 @@ class TestSanitizeForLogging:
 
 HEADER_NAMES = ["Authorization", "authorization", "AUTHORIZATION"]
 SCHEMES = ["Bearer ", "Basic ", "Token ", "Negotiate ", ""]
-HEADER_SECRET = "c2VjcmV0LXZhbHVl_x.y~z+/="
+SECRET_MARK = "c2VjcmV0LXZhbHVl"
+HEADER_SECRET = SECRET_MARK + "_x.y~z+/="
 CONTAINERS = {
     "header line": lambda name, value: f"{name}: {value}",
     "header line in text": lambda name, value: f"GET /api\r\n{name}: {value}\r\nAccept: */*",
     "mapping": lambda name, value: {name: value, "Accept": "*/*"},
     "mapping repr": lambda name, value: f"request headers {dict([(name, value)])}",
     "nested": lambda name, value: {"req": [("x", {"headers": {name: value}}), f"{name}={value}"]},
+    "percent-encoded uri": lambda name, value: f"hass://search/{quote(f'{name}: {value}')}/5",
 }
 
 
@@ -214,5 +221,5 @@ def test_authorization_values_are_redacted(name, scheme, container):
     data = CONTAINERS[container](name, scheme + HEADER_SECRET)
     before = copy.deepcopy(data)
     out = config.sanitize_for_logging(data)
-    assert HEADER_SECRET not in repr(out)
+    assert SECRET_MARK not in repr(out)
     assert data == before

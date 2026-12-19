@@ -161,8 +161,9 @@ async def test_stdio_log_output_redacts_credentials(tmp_path):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 await session.call_tool("search_entities_tool", {"query": query})
+                await session.read_resource(f"hass://search/{query}/5")
     log = log_path.read_text()
-    assert "Searching for entities matching" in log
+    assert log.count("Searching for entities matching") == 2
     for secret in secrets:
         assert secret not in log
 
