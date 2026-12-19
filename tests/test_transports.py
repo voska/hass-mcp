@@ -59,6 +59,8 @@ EXPECTED_TOOLS = {
     "get_statistics_range",
     "get_version",
     "list_automations",
+    "list_automation_traces",
+    "get_automation_trace",
     "list_entities",
     "restart_ha",
     "search_entities_tool",
