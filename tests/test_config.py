@@ -1,4 +1,5 @@
 import copy
+import io
 import itertools
 import os
 import subprocess
@@ -108,6 +109,8 @@ class TestValidateConfig:
         "http://",
         "",
         "http://bad host:8123",
+        "http://[invalid-host]:8123",
+        "http://homeassistant.local:notaport",
     ])
     def test_rejects_invalid_url(self, url):
         import app.config as config
@@ -127,11 +130,15 @@ class TestValidateConfig:
             with pytest.raises(ValueError, match=message):
                 config.validate_config()
 
-    def test_url_error_does_not_echo_the_value(self):
-        secret = "eyJhbGciOiJIUzI1NiJ9.misplaced-token"
+    @pytest.mark.parametrize("url, secret", [
+        ("eyJhbGciOiJIUzI1NiJ9.misplaced-token", "misplaced-token"),
+        ("http://[invalid-host]:8123", "invalid-host"),
+        ("http://homeassistant.local:notaport", "notaport"),
+    ])
+    def test_url_error_does_not_echo_the_value(self, url, secret):
         result = subprocess.run(
             [sys.executable, "-m", "app"],
-            env={**os.environ, "HA_URL": secret, "HA_TOKEN": secret},
+            env={**os.environ, "HA_URL": url, "HA_TOKEN": VALID_TOKEN},
             capture_output=True,
             text=True,
             timeout=30,
@@ -196,6 +203,29 @@ class TestSanitizeForLogging:
         data = {"entity_id": "light.kitchen", "brightness": 255, "tags": ["a", "b"]}
         assert config.sanitize_for_logging(data) == data
         assert config.sanitize_for_logging(None) is None
+
+    async def test_error_log_does_not_leak_token(self, mock_get_client):
+        import app.config as config
+        from app.hass import get_system_overview, logger as hass_logger
+        from app.server import _log_handler
+        token = "leaky-ha-token-0123456789"
+        mock_get_client.get.side_effect = Exception(
+            f"request failed: token={token} Authorization: Bearer other-secret"
+        )
+        stream = io.StringIO()
+        previous = _log_handler.setStream(stream)
+        hass_logger.addHandler(_log_handler)
+        try:
+            with patch.object(config, "HA_TOKEN", token):
+                result = await get_system_overview()
+        finally:
+            hass_logger.removeHandler(_log_handler)
+            _log_handler.setStream(previous)
+        log = stream.getvalue()
+        assert "error" in result
+        assert "ERROR - Error generating system overview: request failed: token=***" in log
+        assert token not in log
+        assert "other-secret" not in log
 
 
 HEADER_NAMES = ["Authorization", "authorization", "AUTHORIZATION"]
