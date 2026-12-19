@@ -495,6 +495,26 @@ async def get_automations() -> List[Dict[str, Any]]:
         
     return result
 
+
+async def get_automation_traces(automation_id: str) -> List[Dict[str, Any]]:
+    """Return Home Assistant's trace summaries newest first across retention buckets."""
+    from app.ws import call_ws
+
+    runs = await call_ws("trace/list", domain="automation", item_id=automation_id)
+    return sorted(
+        runs, key=lambda run: _parse_iso_dt(run["timestamp"]["start"]), reverse=True
+    )
+
+
+async def get_automation_trace(automation_id: str, run_id: str) -> Dict[str, Any]:
+    """Fetch one run with its full tree of trace steps."""
+    from app.ws import call_ws
+
+    return await call_ws(
+        "trace/get", domain="automation", item_id=automation_id, run_id=run_id
+    )
+
+
 @handle_api_errors
 async def reload_automations() -> Dict[str, Any]:
     """Reload all automations in Home Assistant"""

@@ -14,6 +14,7 @@ boundary across fixture setup and test body.
 """
 
 from typing import Any, Dict
+from unittest.mock import AsyncMock
 
 import pytest
 import respx
@@ -74,6 +75,8 @@ EXPECTED_TOOLS = {
     "get_statistics_range",
     "get_version",
     "list_automations",
+    "list_automation_traces",
+    "get_automation_trace",
     "list_entities",
     "restart_ha",
     "search_entities_tool",
@@ -674,7 +677,6 @@ async def test_history_attribute_selection(tool, attributes):
 @pytest.mark.parametrize("limit", [0, -1])
 async def test_non_positive_limit_fails_before_fetch(tool, limit, monkeypatch):
     import json
-    from unittest.mock import AsyncMock
 
     is_history = "history" in tool
     fetch = AsyncMock(return_value=[] if is_history else {"statistics": [{"mean": 1}]})
@@ -753,11 +755,76 @@ async def test_get_history_range_rejects_bad_window():
         assert "before end_time" in payload["error"]
 
 
-# WebSocket-backed tools (statistics) are mocked at the `call_ws` boundary
+# WebSocket-backed tools (traces and statistics) are mocked at the `call_ws` boundary
 # rather than spinning up a real WebSocket server — same approach the MCP
-# SDK uses for its own protocol tests. This keeps statistics tests fast
+# SDK uses for its own protocol tests. This keeps these tests fast
 # and deterministic; the wire-level WS auth handshake is covered by
 # tests/test_ws.py.
+
+@pytest.mark.parametrize("options, count", [({}, 10), ({"limit": 1}, 1)])
+async def test_list_automation_traces_limits_newest_runs(monkeypatch, options, count):
+    runs = [
+        {"run_id": str(i), "timestamp": {"start": f"2026-05-16T00:{i:02}:00Z"},
+         "state": "stopped", "script_execution": "finished"}
+        for i in range(11)
+    ]
+    runs[-1].update(script_execution="error", error="Light unavailable")
+    call_ws = AsyncMock(return_value=runs)
+    monkeypatch.setattr("app.ws.call_ws", call_ws)
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(
+            "list_automation_traces", {"automation_id": "123", **options}
+        )
+
+    assert not result.isError
+    traces = result.structuredContent["traces"]
+    assert len(traces) == count
+    assert traces[0] == runs[-1]
+    call_ws.assert_awaited_once_with("trace/list", domain="automation", item_id="123")
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+async def test_list_automation_traces_rejects_non_positive_limit(monkeypatch, limit):
+    call_ws = AsyncMock()
+    monkeypatch.setattr("app.ws.call_ws", call_ws)
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(
+            "list_automation_traces", {"automation_id": "123", "limit": limit}
+        )
+
+    assert result.structuredContent["error"] == "limit must be positive"
+    assert result.structuredContent["traces"] == []
+    call_ws.assert_not_awaited()
+
+
+async def test_get_automation_trace_preserves_steps(monkeypatch):
+    trace = {
+        "run_id": "abc", "state": "stopped", "error": "Light unavailable",
+        "trace": {
+            "trigger/0": [{"timestamp": "2026-05-16T00:00:00Z"}],
+            "condition/0": [{"result": {"result": True}}],
+            "action/0": [{"error": "Light unavailable"}],
+        },
+    }
+    call_ws = AsyncMock(return_value=trace)
+    monkeypatch.setattr("app.ws.call_ws", call_ws)
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(
+            "get_automation_trace", {"automation_id": "123", "run_id": "abc"}
+        )
+
+    assert not result.isError
+    assert result.structuredContent == trace
+    call_ws.assert_awaited_once_with(
+        "trace/get", domain="automation", item_id="123", run_id="abc"
+    )
+
 
 async def test_get_statistics_calls_recorder_period(monkeypatch):
     """get_statistics sends recorder/statistics_during_period over WS and

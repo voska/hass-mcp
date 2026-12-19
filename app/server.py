@@ -21,7 +21,7 @@ from app.hass import (
     get_hass_error_log, get_entity_history, get_entity_history_range,
     get_entity_statistics, get_entity_statistics_range,
 )
-from app import lovelace
+from app import hass, lovelace
 
 # Type variable for generic functions
 T = TypeVar('T')
@@ -962,7 +962,40 @@ async def list_automations() -> List[Dict[str, Any]]:
         logger.error(f"Error in list_automations: {str(e)}")
         return []
 
-# We already have a list_automations tool, so no need to duplicate functionality
+
+@mcp.tool()
+@async_handler("list_automation_traces")
+async def list_automation_traces(automation_id: str, limit: int = 10) -> dict[str, Any]:
+    """List recent automation runs, newest first. Requires Home Assistant admin access.
+
+    Use the automation's configured ID (attributes.id from get_entity with
+    detailed=True). A positive limit caps the number of runs. Each summary
+    includes the run ID, timestamps, state, script execution status and any error.
+
+    Examples:
+        list_automation_traces("1700000000000", limit=3)
+    """
+    try:
+        _validate_limit(limit)
+    except ValueError as e:
+        return {"automation_id": automation_id, "error": str(e), "traces": []}
+    runs = await hass.get_automation_traces(automation_id)
+    return {"automation_id": automation_id, "traces": runs[:limit]}
+
+
+@mcp.tool()
+@async_handler("get_automation_trace")
+async def get_automation_trace(automation_id: str, run_id: str) -> dict[str, Any]:
+    """Inspect a run's trigger, condition and action steps, timing, state and errors.
+
+    Use the configured automation ID and a run_id from list_automation_traces.
+    Requires Home Assistant admin access.
+
+    Examples:
+        get_automation_trace("1700000000000", "031ac10af84c43879d39ef3277c1856c")
+    """
+    return await hass.get_automation_trace(automation_id, run_id)
+
 
 @mcp.tool()
 @async_handler("restart_ha")
