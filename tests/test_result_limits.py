@@ -49,9 +49,10 @@ class TestDownsample:
     def test_limit_of_one_returns_latest(self):
         assert _downsample(list(range(50)), 1) == [49]
 
-    def test_non_positive_limit_is_ignored(self):
-        points = list(range(5))
-        assert _downsample(points, 0) == points
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_rejects_non_positive_limit(self, limit):
+        with pytest.raises(ValueError, match="limit must be positive"):
+            _downsample(list(range(5)), limit)
 
 
 class TestTrimAttributes:
@@ -60,7 +61,7 @@ class TestTrimAttributes:
         assert _trim_attributes(states, None)[0]["attributes"] == states[0]["attributes"]
 
     def test_empty_list_drops_all_attributes(self):
-        assert _trim_attributes(_states(1)[0], [])[0]["attributes"] == {}
+        assert "attributes" not in _trim_attributes(_states(1)[0], [])[0]
 
     def test_selects_requested_keys_only(self):
         trimmed = _trim_attributes(_states(1)[0], ["hvac_action"])
@@ -77,6 +78,11 @@ class TestTrimAttributes:
 
 
 class TestFlattenHistory:
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_rejects_non_positive_limit_even_without_states(self, limit):
+        with pytest.raises(ValueError, match="limit must be positive"):
+            _flatten_history([], "climate.hallway", limit=limit)
+
     def test_defaults_unchanged(self):
         result = _flatten_history(_states(30), "climate.hallway")
         assert result["count"] == 30
@@ -113,6 +119,11 @@ class TestFlattenHistory:
 
 
 class TestLimitStatistics:
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_rejects_non_positive_limit(self, limit):
+        with pytest.raises(ValueError, match="limit must be positive"):
+            _limit_statistics(self._result(5), limit)
+
     def _result(self, n):
         return {
             "entity_id": "sensor.power",
