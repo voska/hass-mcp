@@ -4,14 +4,12 @@ import json
 import httpx
 from typing import List, Dict, Any, Optional, Callable, Awaitable, TypeVar, Union, cast
 
+from app.config import RedactingFormatter
+
 # Set up logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler()
-    ]
-)
+_log_handler = logging.StreamHandler()
+_log_handler.setFormatter(RedactingFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+logging.basicConfig(level=logging.INFO, handlers=[_log_handler])
 logger = logging.getLogger(__name__)
 
 from app.hass import (
