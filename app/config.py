@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from collections.abc import Mapping
@@ -20,15 +21,18 @@ HASS_MCP_BACKUP_DIR: str = os.environ.get(
 MIN_TOKEN_LENGTH = 16
 REDACTED = "***"
 _BEARER = re.compile(r"(Bearer\s+)[\w\-.~+/]+=*", re.IGNORECASE)
+_AUTHORIZATION = re.compile(
+    r"""(authorization['"]?\s*[:=]\s*['"]?(?:[A-Za-z][\w-]*\s+)?)[^\r\n'"]+""", re.IGNORECASE
+)
 
 
 def validate_config() -> None:
     """Fail fast on a malformed HA_URL or HA_TOKEN, before any request is made."""
     parsed = urlparse(HA_URL)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or any(c.isspace() for c in HA_URL):
         raise ValueError(
-            f"HA_URL must be an http:// or https:// URL with a hostname, "
-            f"e.g. http://homeassistant.local:8123 (got {HA_URL!r})"
+            "HA_URL must be an http:// or https:// URL with a hostname and no spaces, "
+            "e.g. http://homeassistant.local:8123"
         )
     if not HA_TOKEN:
         raise ValueError(
@@ -47,11 +51,12 @@ def validate_config() -> None:
 
 
 def sanitize_for_logging(data: Any) -> Any:
-    """Return a copy of data with HA_TOKEN and bearer credentials redacted."""
+    """Return a copy of data with HA_TOKEN, bearer and Authorization credentials redacted."""
     if isinstance(data, str):
         if HA_TOKEN:
             data = data.replace(HA_TOKEN, REDACTED)
-        return _BEARER.sub(rf"\g<1>{REDACTED}", data)
+        data = _BEARER.sub(rf"\g<1>{REDACTED}", data)
+        return _AUTHORIZATION.sub(rf"\g<1>{REDACTED}", data)
     if isinstance(data, Mapping):
         return {
             k: REDACTED if str(k).lower() == "authorization" else sanitize_for_logging(v)
@@ -60,6 +65,13 @@ def sanitize_for_logging(data: Any) -> Any:
     if isinstance(data, (list, tuple)):
         return type(data)(sanitize_for_logging(v) for v in data)
     return data
+
+
+class RedactingFormatter(logging.Formatter):
+    """Log formatter that passes every rendered line through sanitize_for_logging."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return sanitize_for_logging(super().format(record))
 
 
 def get_ha_headers() -> dict:
