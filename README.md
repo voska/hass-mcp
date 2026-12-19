@@ -250,6 +250,9 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `search_entities_tool`: Search for entities matching a query
 - `domain_summary_tool`: Get a summary of a domain's entities
 - `list_automations`: Get a list of all automations
+- `render_template`: Render a Jinja template with optional variables against
+  live Home Assistant state. Home Assistant requires an admin token for
+  `/api/template`.
 - `call_service_tool`: Call any Home Assistant service
 - `restart_ha`: Restart Home Assistant
 - `get_history`: Get the state history of an entity (last N hours)

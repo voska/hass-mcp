@@ -75,6 +75,7 @@ EXPECTED_TOOLS = {
     "get_version",
     "list_automations",
     "list_entities",
+    "render_template",
     "restart_ha",
     "search_entities_tool",
     "system_overview",
