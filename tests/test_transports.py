@@ -267,3 +267,88 @@ def test_smithery_port_env_is_honored(monkeypatch):
     import app.server as server_mod
     importlib.reload(server_mod)
     assert server_mod.mcp.settings.port == 12345
+
+
+# --- HASS_MCP_DISABLED_TOOLS ------------------------------------------------
+
+DISABLED_TOOLS = {"restart_ha", "call_service_tool"}
+DISABLED_ENV = {
+    **SERVER_ENV,
+    "HASS_MCP_DISABLED_TOOLS": "restart_ha, call_service_tool",
+}
+
+
+async def _drive_disabled_session(session: ClientSession) -> None:
+    """Disabled tools are absent from the list, cannot be called, and
+    prompts are unaffected. Shared by the stdio and HTTP tests."""
+    await session.initialize()
+
+    tools = await session.list_tools()
+    assert {t.name for t in tools.tools} == EXPECTED_TOOLS - DISABLED_TOOLS
+
+    prompts = await session.list_prompts()
+    assert {p.name for p in prompts.prompts} == EXPECTED_PROMPTS
+
+    result = await session.call_tool("restart_ha", {})
+    assert result.isError
+    assert "Unknown tool: restart_ha" in result.content[0].text
+
+
+async def test_stdio_disabled_tools_are_absent_and_uncallable():
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "app"],
+        env={**os.environ, **DISABLED_ENV},
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await _drive_disabled_session(session)
+
+
+async def test_http_disabled_tools_are_absent_and_uncallable():
+    port = _free_port()
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "app", "--http", "--port", str(port)],
+        env={**os.environ, **DISABLED_ENV},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        assert _wait_for_port("127.0.0.1", port), (
+            f"HTTP server failed to bind on port {port}. "
+            f"stderr: {proc.stderr.read(2048).decode(errors='replace')}"
+        )
+        async with streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (
+            read,
+            write,
+            _get_session_id,
+        ):
+            async with ClientSession(read, write) as session:
+                await _drive_disabled_session(session)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+@pytest.mark.parametrize("args", [[], ["--http", "--port", "0"]])
+def test_unknown_disabled_tool_rejected_at_startup(args):
+    """A typo in HASS_MCP_DISABLED_TOOLS fails startup on either transport
+    instead of silently leaving the intended tool exposed."""
+    result = subprocess.run(
+        [sys.executable, "-m", "app", *args],
+        env={
+            **os.environ,
+            **SERVER_ENV,
+            "HASS_MCP_DISABLED_TOOLS": "restart_ha_typo,also_not_a_tool",
+        },
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert "HASS_MCP_DISABLED_TOOLS" in result.stderr
+    assert "restart_ha_typo" in result.stderr
+    assert "also_not_a_tool" in result.stderr
