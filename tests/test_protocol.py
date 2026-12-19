@@ -623,6 +623,77 @@ async def test_get_error_log_no_filters_applied_field_empty():
 
 # --- History range + statistics tests (#30) ---------------------------------
 
+@pytest.mark.parametrize("tool", ["get_history", "get_history_range"])
+@pytest.mark.parametrize("attributes", [None, ["hvac_action"], []])
+@respx.mock
+async def test_history_attribute_selection(tool, attributes):
+    import json
+
+    def history(request):
+        states = [
+            {"state": mode, "last_changed": f"2026-05-15T0{i}:00:00Z",
+             "attributes": {"hvac_action": action, "fan_mode": "auto"}}
+            for i, (mode, action) in enumerate(
+                [("off", "off"), ("cool", "cooling"), ("off", "off")]
+            )
+        ]
+        if "minimal_response" in request.url.params:
+            del states[1]["attributes"]
+        elif "no_attributes" in request.url.params:
+            for state in states:
+                del state["attributes"]
+        return httpx.Response(200, json=[states])
+
+    route = respx.get(path__startswith="/api/history/period/").mock(side_effect=history)
+    args = {"entity_id": "climate.hallway", "attributes": attributes}
+    if tool == "get_history_range":
+        args["start_time"] = "2026-05-15"
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(tool, arguments=args)
+
+    assert not result.isError
+    states = json.loads(result.content[0].text)["states"]
+    assert len(states) == 3
+    params = route.calls.last.request.url.params
+    assert params.get("minimal_response") == ("true" if attributes is None else None)
+    assert params.get("no_attributes") == ("true" if attributes == [] else None)
+    if attributes is None:
+        assert states[0]["attributes"]["fan_mode"] == "auto"
+        assert "attributes" not in states[1]
+    elif attributes:
+        assert states[1]["attributes"] == {"hvac_action": "cooling"}
+    else:
+        assert all("attributes" not in state for state in states)
+
+
+@pytest.mark.parametrize("tool", [
+    "get_history", "get_history_range", "get_statistics", "get_statistics_range",
+])
+@pytest.mark.parametrize("limit", [0, -1])
+async def test_non_positive_limit_fails_before_fetch(tool, limit, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+
+    is_history = "history" in tool
+    fetch = AsyncMock(return_value=[] if is_history else {"statistics": [{"mean": 1}]})
+    monkeypatch.setattr("app.server." + tool.replace("get_", "get_entity_"), fetch)
+    args = {"entity_id": "sensor.power", "limit": limit}
+    if tool.endswith("_range"):
+        args["start_time"] = "2026-05-15"
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(tool, arguments=args)
+
+    assert not result.isError
+    payload = json.loads(result.content[0].text)
+    assert payload.get("error") == "limit must be positive"
+    assert payload["states" if is_history else "statistics"] == []
+    fetch.assert_not_awaited()
+
+
 @respx.mock
 async def test_get_history_range_passes_window_to_ha():
     """get_history_range hits /api/history/period/<start> with end_time set,
