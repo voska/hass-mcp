@@ -14,6 +14,7 @@ boundary across fixture setup and test body.
 """
 
 from typing import Any, Dict
+from unittest.mock import AsyncMock
 
 import pytest
 import respx
@@ -676,7 +677,6 @@ async def test_history_attribute_selection(tool, attributes):
 @pytest.mark.parametrize("limit", [0, -1])
 async def test_non_positive_limit_fails_before_fetch(tool, limit, monkeypatch):
     import json
-    from unittest.mock import AsyncMock
 
     is_history = "history" in tool
     fetch = AsyncMock(return_value=[] if is_history else {"statistics": [{"mean": 1}]})
@@ -755,16 +755,14 @@ async def test_get_history_range_rejects_bad_window():
         assert "before end_time" in payload["error"]
 
 
-# WebSocket-backed tools (statistics) are mocked at the `call_ws` boundary
+# WebSocket-backed tools (traces and statistics) are mocked at the `call_ws` boundary
 # rather than spinning up a real WebSocket server — same approach the MCP
-# SDK uses for its own protocol tests. This keeps statistics tests fast
+# SDK uses for its own protocol tests. This keeps these tests fast
 # and deterministic; the wire-level WS auth handshake is covered by
 # tests/test_ws.py.
 
 @pytest.mark.parametrize("options, count", [({}, 10), ({"limit": 1}, 1)])
 async def test_list_automation_traces_limits_newest_runs(monkeypatch, options, count):
-    from unittest.mock import AsyncMock
-
     runs = [
         {"run_id": str(i), "timestamp": {"start": f"2026-05-16T00:{i:02}:00Z"},
          "state": "stopped", "script_execution": "finished"}
@@ -789,8 +787,6 @@ async def test_list_automation_traces_limits_newest_runs(monkeypatch, options, c
 
 @pytest.mark.parametrize("limit", [0, -1])
 async def test_list_automation_traces_rejects_non_positive_limit(monkeypatch, limit):
-    from unittest.mock import AsyncMock
-
     call_ws = AsyncMock()
     monkeypatch.setattr("app.ws.call_ws", call_ws)
     async with create_connected_server_and_client_session(
@@ -806,8 +802,6 @@ async def test_list_automation_traces_rejects_non_positive_limit(monkeypatch, li
 
 
 async def test_get_automation_trace_preserves_steps(monkeypatch):
-    from unittest.mock import AsyncMock
-
     trace = {
         "run_id": "abc", "state": "stopped", "error": "Light unavailable",
         "trace": {
@@ -827,7 +821,9 @@ async def test_get_automation_trace_preserves_steps(monkeypatch):
 
     assert not result.isError
     assert result.structuredContent == trace
-    call_ws.assert_awaited_once_with("trace/get", domain="automation", item_id="123", run_id="abc")
+    call_ws.assert_awaited_once_with(
+        "trace/get", domain="automation", item_id="123", run_id="abc"
+    )
 
 
 async def test_get_statistics_calls_recorder_period(monkeypatch):
