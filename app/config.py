@@ -18,6 +18,23 @@ HASS_MCP_BACKUP_DIR: str = os.environ.get(
     os.path.join(os.path.expanduser("~"), ".hass-mcp", "dashboard-backups"),
 )
 
+
+def parse_disabled_tools(value: str) -> tuple[str, ...]:
+    """Parse HASS_MCP_DISABLED_TOOLS: a comma-separated list of tool names.
+
+    Whitespace around names is ignored, empty entries are skipped, and
+    duplicates are dropped keeping first-seen order. An empty value disables
+    nothing, leaving the default tool set unchanged. Names are not validated
+    here — the server checks them against its registered tools at startup.
+    """
+    names: list[str] = []
+    for part in value.split(","):
+        name = part.strip()
+        if name and name not in names:
+            names.append(name)
+    return tuple(names)
+
+
 MIN_TOKEN_LENGTH = 16
 REDACTED = "***"
 _SPACE = r"(?:\s|%20)"  # resource URIs arrive percent-encoded

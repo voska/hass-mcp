@@ -272,6 +272,23 @@ Hass-MCP provides several tools for interacting with Home Assistant:
   server-side so noisy logs don't blow Claude's context
 - `get_entities_by_area`: List entities in a specific area / room
 
+### Disabling tools
+
+Set `HASS_MCP_DISABLED_TOOLS` to a comma-separated list of tool names to
+remove them from the server — for example, to run read-only, or to cut the
+tool descriptions sent to a small local model. It applies to both the stdio
+and HTTP transports. Disabled tools do not appear in the tool list and
+cannot be called; prompts and resources are unaffected. When the variable
+is unset or empty, the full default tool set is exposed. An unknown tool
+name is a startup error, so a typo cannot silently leave a tool exposed.
+
+Add it alongside `HA_URL` / `HA_TOKEN` in your MCP client config's `env`
+(or pass `-e HASS_MCP_DISABLED_TOOLS=...` to Docker):
+
+```bash
+HASS_MCP_DISABLED_TOOLS=restart_ha,call_service_tool,entity_action
+```
+
 ### Dashboard (Lovelace) Editing
 
 Read and live-edit dashboards over Home Assistant's WebSocket API. Saving

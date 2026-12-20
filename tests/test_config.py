@@ -253,3 +253,33 @@ def test_authorization_values_are_redacted(name, scheme, container):
     out = config.sanitize_for_logging(data)
     assert SECRET_MARK not in repr(out)
     assert data == before
+
+
+class TestParseDisabledTools:
+    """HASS_MCP_DISABLED_TOOLS is a comma-separated list of tool names."""
+
+    @pytest.mark.parametrize("value", ["", "   ", ",", " , , "])
+    def test_empty_value_disables_nothing(self, value):
+        import app.config as config
+        assert config.parse_disabled_tools(value) == ()
+
+    def test_parses_comma_separated_names(self):
+        import app.config as config
+        assert config.parse_disabled_tools("restart_ha,call_service_tool") == (
+            "restart_ha",
+            "call_service_tool",
+        )
+
+    def test_strips_whitespace_and_ignores_empty_entries(self):
+        import app.config as config
+        assert config.parse_disabled_tools(" restart_ha , , entity_action ,") == (
+            "restart_ha",
+            "entity_action",
+        )
+
+    def test_deduplicates_preserving_order(self):
+        import app.config as config
+        assert config.parse_disabled_tools("restart_ha,restart_ha,get_entity") == (
+            "restart_ha",
+            "get_entity",
+        )

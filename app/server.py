@@ -4,7 +4,7 @@ import json
 import httpx
 from typing import List, Dict, Any, Optional, Callable, Awaitable, TypeVar, Union, cast
 
-from app.config import RedactingFormatter
+from app.config import RedactingFormatter, parse_disabled_tools
 
 # Set up logging
 _log_handler = logging.StreamHandler()
@@ -28,6 +28,7 @@ T = TypeVar('T')
 import os
 
 from mcp.server.fastmcp import FastMCP, Context, Image
+from mcp.server.fastmcp.exceptions import ToolError
 import mcp.types as types
 
 # When MCP_TRANSPORT is "streamable-http", configure for stateless operation
@@ -1968,3 +1969,32 @@ async def get_error_log(
         search_term=search_term,
         lines=lines,
     )
+
+
+def _apply_disabled_tools() -> None:
+    """Remove tools named by HASS_MCP_DISABLED_TOOLS from the server.
+
+    Runs once every tool above is registered, before either transport
+    starts, so stdio and HTTP expose the same tool set. Removed tools are
+    absent from the tool list and cannot be called. Unknown names are a
+    startup error rather than a silent no-op: a typo must not leave the
+    tool the operator meant to disable exposed.
+    """
+    disabled = parse_disabled_tools(os.environ.get("HASS_MCP_DISABLED_TOOLS", ""))
+    unknown = []
+    for name in disabled:
+        try:
+            mcp.remove_tool(name)
+        except ToolError:
+            unknown.append(name)
+    if unknown:
+        raise ValueError(
+            "HASS_MCP_DISABLED_TOOLS contains unknown tool name(s): "
+            + ", ".join(unknown)
+            + ". Check the spelling of the tool names."
+        )
+    if disabled:
+        logger.info(f"Disabled tools via HASS_MCP_DISABLED_TOOLS: {', '.join(disabled)}")
+
+
+_apply_disabled_tools()
