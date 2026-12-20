@@ -131,6 +131,63 @@ async def test_config_is_redacted_by_default_and_structure_kept():
 
 
 @pytest.mark.asyncio
+async def test_redacts_sensitive_mappings_alarm_keys_and_url_credentials():
+    config = {
+        "alias": "Alarm",
+        "actions": [
+            {
+                "action": "rest_command.notify",
+                "data": {
+                    "alarm_code": "9876",
+                    "alarm_pin": 4321,
+                    "url": "https://example.com/api/webhook/hook-path-secret",
+                    "discord_url": "https://discord.com/api/webhooks"
+                    "/123456789/discord-token-secret",
+                    "slack_url": "https://hooks.slack.com/services"
+                    "/T00000000/B00000000/slack-token-secret",
+                    "empty_user_url": "https://:url-password-secret"
+                    "@example.com/path",
+                },
+            }
+        ],
+        "variables": {
+            "tokens": {"primary": "map-token-secret", "backup": "map-token-2"},
+            "passwords": {"wifi": "map-password-secret"},
+            "credentials": {"username": "svc", "password": "cred-secret"},
+        },
+    }
+    client = _client(_response(200, _state()), _response(200, config))
+
+    result = await _call(client)
+
+    dumped = json.dumps(result)
+    for secret in [
+        "9876",
+        "4321",
+        "hook-path-secret",
+        "discord-token-secret",
+        "slack-token-secret",
+        "url-password-secret",
+        "map-token-secret",
+        "map-token-2",
+        "map-password-secret",
+        "cred-secret",
+    ]:
+        assert secret not in dumped
+    data = result["config"]["actions"][0]["data"]
+    assert data["alarm_code"] == "***"
+    assert data["alarm_pin"] == "***"
+    assert data["url"] == "https://example.com/api/webhook/***"
+    assert data["discord_url"] == "https://discord.com/api/webhooks/***"
+    assert data["slack_url"] == "https://hooks.slack.com/services/***"
+    assert data["empty_user_url"] == "https://***@example.com/path"
+    variables = result["config"]["variables"]
+    assert variables["tokens"] == {"primary": "***", "backup": "***"}
+    assert variables["passwords"] == {"wifi": "***"}
+    assert variables["credentials"] == {"username": "svc", "password": "***"}
+
+
+@pytest.mark.asyncio
 async def test_redaction_can_be_disabled_explicitly():
     client = _client(_response(200, _state()), _response(200, copy.deepcopy(CONFIG)))
 

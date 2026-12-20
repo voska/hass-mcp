@@ -504,29 +504,54 @@ _SENSITIVE_KEY_PARTS = (
     "password", "passwd", "secret", "token", "apikey", "authorization",
     "credential", "privatekey", "accesskey", "cookie", "webhook", "bearer",
 )
-_SENSITIVE_KEYS = {"auth", "code", "pin", "otp"}
+_SENSITIVE_KEYS = {"auth", "code", "pin", "otp", "alarmcode", "alarmpin"}
+# Identifier keys that may stay visible inside a sensitive mapping, e.g.
+# credentials: {username: svc, password: ***}. Every other leaf under a
+# sensitive key is redacted, mapping values included (tokens: {a: ***}).
+_NON_SECRET_KEYS = {"username", "user"}
 _BEARER_VALUE = re.compile(r"\b(Bearer|Basic)\s+\S+", re.IGNORECASE)
-_URL_USERINFO = re.compile(r"(://)[^/@\s:]+(?::[^/@\s]*)?@")
+# Username may be empty (https://:password@host), hence * not +.
+_URL_USERINFO = re.compile(r"(://)[^/@\s:]*(?::[^/@\s]*)?@")
+# Webhook credentials live in the URL path: Home Assistant's
+# /api/webhook/<id>, Discord's /api/webhooks/<id>/<token> and Slack's
+# hooks.slack.com/services/<...>/<...>/<token>.
+_WEBHOOK_PATH = re.compile(
+    r"(/webhooks/)[^/\s?#\"'<>]+/[^/\s?#\"'<>]+"
+    r"|(/webhook/)[^/\s?#\"'<>]+",
+    re.IGNORECASE,
+)
+_SLACK_WEBHOOK_PATH = re.compile(
+    r"(hooks\.slack\.com/services/)[^\s?#\"'<>]+", re.IGNORECASE
+)
 _URL_SECRET_PARAM = re.compile(
     r"([?&;](?:token|api[_-]?key|access[_-]?token|password|passwd|secret|auth|signature|sig|key)=)[^&\s#]+",
     re.IGNORECASE,
 )
 
 
+def _normalized_key(key: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(key).lower())
+
+
 def _is_sensitive_key(key: Any) -> bool:
-    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+    normalized = _normalized_key(key)
     return normalized in _SENSITIVE_KEYS or any(
         part in normalized for part in _SENSITIVE_KEY_PARTS
     )
 
 
 def _scrub_string(value: str) -> str:
-    """Redact credentials embedded in a string: auth schemes, URL userinfo
-    and secret query parameters. Free-text secrets cannot be detected."""
+    """Redact credentials embedded in a string: auth schemes, URL userinfo,
+    webhook URL paths and secret query parameters. Free-text secrets
+    cannot be detected."""
     if HA_TOKEN:
         value = value.replace(HA_TOKEN, REDACTED)
     value = _BEARER_VALUE.sub(rf"\g<1> {REDACTED}", value)
     value = _URL_USERINFO.sub(rf"\g<1>{REDACTED}@", value)
+    value = _WEBHOOK_PATH.sub(
+        lambda match: f"{match.group(1) or match.group(2)}{REDACTED}", value
+    )
+    value = _SLACK_WEBHOOK_PATH.sub(rf"\g<1>{REDACTED}", value)
     return _URL_SECRET_PARAM.sub(rf"\g<1>{REDACTED}", value)
 
 
@@ -534,16 +559,19 @@ def _redact_sensitive(value: Any, _force: bool = False) -> Any:
     """Copy *value* with sensitive leaves replaced by ``***``.
 
     Structure and non-sensitive values are preserved: a ``credentials``
-    mapping keeps its shape and lets its inner keys decide, while a
-    sensitive scalar or list element is redacted outright.
+    mapping keeps its shape and its ``username``, while every other leaf
+    under a sensitive key -- scalar, list element or mapping value such
+    as ``tokens: {primary: ...}`` -- is redacted outright.
     """
     if isinstance(value, dict):
         result = {}
         for key, item in value.items():
-            # A sensitive mapping (e.g. credentials: {username, password})
-            # recurses by inner key; anything else under a sensitive key
-            # is redacted as a whole.
-            force = _force or (_is_sensitive_key(key) and not isinstance(item, dict))
+            if _force:
+                # Parent key is sensitive: redact this leaf too, whatever
+                # the inner key is called, except plain identifiers.
+                force = _normalized_key(key) not in _NON_SECRET_KEYS
+            else:
+                force = _is_sensitive_key(key)
             result[key] = _redact_sensitive(item, force)
         return result
     if isinstance(value, list):
