@@ -7,11 +7,12 @@ import os
 import re
 import ssl
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import truststore
 
 from app.areas import get_area, get_all_areas
-from app.config import HA_URL, HA_TOKEN, get_ha_headers
+from app.config import HA_URL, HA_TOKEN, REDACTED, get_ha_headers
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -494,6 +495,133 @@ async def get_automations() -> List[Dict[str, Any]]:
         return {"error": f"Error processing automation entities: {str(e)}"}
         
     return result
+
+
+
+# Keys whose values are credentials wherever they appear in an automation
+# config (action data, variables, headers, webhook triggers, alarm codes).
+_SENSITIVE_KEY_PARTS = (
+    "password", "passwd", "secret", "token", "apikey", "authorization",
+    "credential", "privatekey", "accesskey", "cookie", "webhook", "bearer",
+)
+_SENSITIVE_KEYS = {"auth", "code", "pin", "otp"}
+_BEARER_VALUE = re.compile(r"\b(Bearer|Basic)\s+\S+", re.IGNORECASE)
+_URL_USERINFO = re.compile(r"(://)[^/@\s:]+(?::[^/@\s]*)?@")
+_URL_SECRET_PARAM = re.compile(
+    r"([?&;](?:token|api[_-]?key|access[_-]?token|password|passwd|secret|auth|signature|sig|key)=)[^&\s#]+",
+    re.IGNORECASE,
+)
+
+
+def _is_sensitive_key(key: Any) -> bool:
+    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+    return normalized in _SENSITIVE_KEYS or any(
+        part in normalized for part in _SENSITIVE_KEY_PARTS
+    )
+
+
+def _scrub_string(value: str) -> str:
+    """Redact credentials embedded in a string: auth schemes, URL userinfo
+    and secret query parameters. Free-text secrets cannot be detected."""
+    if HA_TOKEN:
+        value = value.replace(HA_TOKEN, REDACTED)
+    value = _BEARER_VALUE.sub(rf"\g<1> {REDACTED}", value)
+    value = _URL_USERINFO.sub(rf"\g<1>{REDACTED}@", value)
+    return _URL_SECRET_PARAM.sub(rf"\g<1>{REDACTED}", value)
+
+
+def _redact_sensitive(value: Any, _force: bool = False) -> Any:
+    """Copy *value* with sensitive leaves replaced by ``***``.
+
+    Structure and non-sensitive values are preserved: a ``credentials``
+    mapping keeps its shape and lets its inner keys decide, while a
+    sensitive scalar or list element is redacted outright.
+    """
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            # A sensitive mapping (e.g. credentials: {username, password})
+            # recurses by inner key; anything else under a sensitive key
+            # is redacted as a whole.
+            force = _force or (_is_sensitive_key(key) and not isinstance(item, dict))
+            result[key] = _redact_sensitive(item, force)
+        return result
+    if isinstance(value, list):
+        return [_redact_sensitive(item, _force) for item in value]
+    if isinstance(value, bool) or value is None:
+        return value
+    if _force:
+        return REDACTED
+    if isinstance(value, str):
+        return _scrub_string(value)
+    return value
+
+
+@handle_api_errors
+async def get_automation_config(
+    entity_id: str, redact_sensitive: bool = True
+) -> Dict[str, Any]:
+    """Return one automation's editor config as JSON (read-only).
+
+    Resolves the automation's configured ID from ``attributes.id`` and reads
+    ``GET /api/config/automation/config/<id>``, which requires an admin
+    token. Sensitive values are redacted by default because the result goes
+    into an LLM context; pass ``redact_sensitive=False`` only when the raw
+    values are explicitly needed.
+    """
+    entity_id = entity_id.lower()
+    if not _VALID_ENTITY_ID.fullmatch(entity_id) or not entity_id.startswith(
+        "automation."
+    ):
+        return {
+            "error": "Invalid automation entity ID: expected an entity ID "
+            "like 'automation.motion_lighting'"
+        }
+
+    client = await get_client()
+    state_response = await client.get(
+        f"{HA_URL}/api/states/{entity_id}", headers=get_ha_headers()
+    )
+    if state_response.status_code == 404:
+        return {"error": f"Automation not found: {entity_id}"}
+    state_response.raise_for_status()
+    state = state_response.json()
+    attributes = state.get("attributes", {}) if isinstance(state, dict) else {}
+    automation_id = attributes.get("id") if isinstance(attributes, dict) else None
+    if automation_id is None or automation_id == "":
+        return {
+            "error": f"Automation {entity_id} has no configured ID "
+            "(attributes.id), so its config cannot be retrieved; only "
+            "automations created in the UI editor have one"
+        }
+
+    config_response = await client.get(
+        f"{HA_URL}/api/config/automation/config/{quote(str(automation_id), safe='')}",
+        headers=get_ha_headers(),
+    )
+    if config_response.status_code == 404:
+        return {
+            "error": f"Automation config not found for {entity_id} "
+            f"(id {automation_id}); it may not be editable in the UI editor"
+        }
+    if config_response.status_code in (401, 403):
+        return {
+            "error": "Retrieving automation config requires a Home Assistant "
+            f"admin token (HTTP {config_response.status_code})"
+        }
+    config_response.raise_for_status()
+    config = config_response.json()
+    if not isinstance(config, dict):
+        return {
+            "error": f"Unexpected automation config response for {entity_id}: "
+            "expected an object"
+        }
+    return {
+        "entity_id": entity_id,
+        "id": automation_id,
+        "redacted": bool(redact_sensitive),
+        "config": _redact_sensitive(config) if redact_sensitive else config,
+    }
 
 
 async def get_automation_traces(automation_id: str) -> List[Dict[str, Any]]:
