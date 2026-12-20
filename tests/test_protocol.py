@@ -79,6 +79,7 @@ EXPECTED_TOOLS = {
     "list_automation_traces",
     "get_automation_trace",
     "list_entities",
+    "render_template",
     "restart_ha",
     "search_entities_tool",
     "system_overview",
@@ -191,6 +192,20 @@ async def test_call_service_tool_returns_dict_for_empty_list():
 
 
 # --- Roundtrip with respx (expected to pass on master) ----------------------
+
+@respx.mock
+async def test_render_template_via_protocol():
+    arguments = {"template": "{{ x * 2 }}", "variables": {"x": 21}}
+    respx.post("http://localhost:8123/api/template", json=arguments).mock(
+        return_value=httpx.Response(200, text="42")
+    )
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("render_template", arguments=arguments)
+        assert not result.isError
+        assert result.content[0].text == "42"
+
 
 @respx.mock
 async def test_call_service_tool_reports_http_failure():

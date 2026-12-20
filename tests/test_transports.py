@@ -63,6 +63,7 @@ EXPECTED_TOOLS = {
     "list_automation_traces",
     "get_automation_trace",
     "list_entities",
+    "render_template",
     "restart_ha",
     "search_entities_tool",
     "system_overview",

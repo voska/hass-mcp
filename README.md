@@ -264,6 +264,9 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `get_automation_trace`: Use a run ID from `list_automation_traces` to inspect
   the trigger, conditions, actions, timing and errors. Both trace tools
   require Home Assistant admin access.
+- `render_template`: Render a Jinja template with optional variables against
+  live Home Assistant state. Home Assistant requires an admin token for
+  `/api/template`.
 - `call_service_tool`: Call any Home Assistant service
 - `restart_ha`: Restart Home Assistant
 - `get_history`: Get the state history of an entity (last N hours)
