@@ -7,9 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
 ### Added
 - List recent automation runs with `list_automation_traces` and inspect each
   step of a run with `get_automation_trace`.
+- Read an automation's triggers, conditions and actions by entity ID with
+  `get_automation_config`. It requires a Home Assistant admin token and
+  redacts sensitive values by default. Thanks to @zhaozhan110527-commits
+  ([#93]).
+- Test Jinja templates against live Home Assistant state with
+  `render_template`. You can pass variables and see Jinja errors directly.
+  Home Assistant requires an admin token for `/api/template`.
+  Thanks to @cmmichael ([#70]).
+- Set `limit` on history and statistics queries to sample the full time
+  range and keep the last point. Both history tools also accept
+  `attributes` to select which keys to keep or `attributes=[]` to omit
+  them all. Thanks to @cmmichael ([#69]).
+- Set `HASS_MCP_DISABLED_TOOLS` to a comma-separated list of tool names
+  to disable them on both stdio and HTTP. Unknown names prevent startup.
+  Thanks to @zhaozhan110527-commits ([#92]).
+
+### Fixed
+- Validate `HA_URL` and `HA_TOKEN` at startup. The token must contain at
+  least 16 characters and no whitespace.
+
+### Security
+- Redact `HA_TOKEN`, bearer tokens and Authorization header values in logs.
 
 ## [0.6.4] - 2026-12-19
 
@@ -183,7 +207,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/voska/hass-mcp/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/voska/hass-mcp/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/voska/hass-mcp/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/voska/hass-mcp/compare/v0.6.1...v0.6.2
@@ -209,3 +234,7 @@ Initial PyPI release.
 [#34]: https://github.com/voska/hass-mcp/pull/34
 [#35]: https://github.com/voska/hass-mcp/issues/35
 [#67]: https://github.com/voska/hass-mcp/pull/67
+[#69]: https://github.com/voska/hass-mcp/pull/69
+[#70]: https://github.com/voska/hass-mcp/pull/70
+[#92]: https://github.com/voska/hass-mcp/pull/92
+[#93]: https://github.com/voska/hass-mcp/pull/93
