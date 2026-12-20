@@ -75,6 +75,7 @@ EXPECTED_TOOLS = {
     "get_statistics_range",
     "get_version",
     "list_automations",
+    "get_automation_config",
     "list_automation_traces",
     "get_automation_trace",
     "list_entities",

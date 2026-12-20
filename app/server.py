@@ -963,6 +963,31 @@ async def list_automations() -> List[Dict[str, Any]]:
 
 
 @mcp.tool()
+@async_handler("get_automation_config")
+async def get_automation_config(
+    entity_id: str, redact_sensitive: bool = True
+) -> dict[str, Any]:
+    """Get one automation's configuration (triggers, conditions, actions) as JSON.
+
+    Read-only. Requires a Home Assistant admin token: the config is read
+    from the UI editor endpoint using the automation's configured ID
+    (attributes.id). Automations without a configured ID, or whose config
+    the editor cannot retrieve, return a clear error.
+
+    Sensitive values (passwords, tokens, authorization headers, webhook
+    IDs, alarm codes, credentials embedded in URLs) are redacted by
+    default, keeping the config structure and non-sensitive values. Set
+    redact_sensitive=False only when the raw values are explicitly needed.
+
+    Examples:
+        get_automation_config("automation.motion_lighting")
+    """
+    return await hass.get_automation_config(
+        entity_id, redact_sensitive=redact_sensitive
+    )
+
+
+@mcp.tool()
 @async_handler("list_automation_traces")
 async def list_automation_traces(automation_id: str, limit: int = 10) -> dict[str, Any]:
     """List recent automation runs, newest first. Requires Home Assistant admin access.

@@ -250,6 +250,13 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `search_entities_tool`: Search for entities matching a query
 - `domain_summary_tool`: Get a summary of a domain's entities
 - `list_automations`: Get a list of all automations
+- `get_automation_config`: Get one automation's configuration (triggers,
+  conditions, actions) as JSON by entity ID, e.g.
+  `get_automation_config("automation.motion_lighting")`. Read-only and
+  requires a Home Assistant admin token. Sensitive values (passwords,
+  tokens, authorization headers, webhook IDs, alarm codes, credentials in
+  URLs) are redacted by default; pass `redact_sensitive=false` only when
+  the raw values are explicitly needed. Scripts are not included yet.
 - `list_automation_traces`: List recent runs, newest first, with run IDs,
   timestamps, execution status and any errors. The limit defaults to 10 and
   must be positive. To find the automation ID, call `get_entity` with
