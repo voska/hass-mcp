@@ -250,6 +250,13 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `search_entities_tool`: Search for entities matching a query
 - `domain_summary_tool`: Get a summary of a domain's entities
 - `list_automations`: Get a list of all automations
+- `list_automation_traces`: List recent runs, newest first, with run IDs,
+  timestamps, execution status and any errors. The limit defaults to 10 and
+  must be positive. To find the automation ID, call `get_entity` with
+  `detailed=True` and read `attributes.id`.
+- `get_automation_trace`: Use a run ID from `list_automation_traces` to inspect
+  the trigger, conditions, actions, timing and errors. Both trace tools
+  require Home Assistant admin access.
 - `render_template`: Render a Jinja template with optional variables against
   live Home Assistant state. Home Assistant requires an admin token for
   `/api/template`.
@@ -267,6 +274,23 @@ Hass-MCP provides several tools for interacting with Home Assistant:
   `level` / `integration` / `search_term` / `lines` filters applied
   server-side so noisy logs don't blow Claude's context
 - `get_entities_by_area`: List entities in a specific area / room
+
+### Disabling tools
+
+Set `HASS_MCP_DISABLED_TOOLS` to a comma-separated list of tool names to
+remove them from the server — for example, to run read-only, or to cut the
+tool descriptions sent to a small local model. It applies to both the stdio
+and HTTP transports. Disabled tools do not appear in the tool list and
+cannot be called; prompts and resources are unaffected. When the variable
+is unset or empty, the full default tool set is exposed. An unknown tool
+name is a startup error, so a typo cannot silently leave a tool exposed.
+
+Add it alongside `HA_URL` / `HA_TOKEN` in your MCP client config's `env`
+(or pass `-e HASS_MCP_DISABLED_TOOLS=...` to Docker):
+
+```bash
+HASS_MCP_DISABLED_TOOLS=restart_ha,call_service_tool,entity_action
+```
 
 ### Dashboard (Lovelace) Editing
 

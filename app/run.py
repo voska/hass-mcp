@@ -3,6 +3,8 @@
 import argparse
 import os
 
+from app.config import validate_config
+
 
 def main():
     """Run the MCP server. Defaults to stdio; pass --http for streamable HTTP."""
@@ -24,6 +26,7 @@ def main():
         help="Port to bind when --http is set (default: 8000; override with PORT or MCP_PORT)",
     )
     args = parser.parse_args()
+    validate_config()
 
     if args.http:
         # The server module reads these at import time to configure FastMCP.

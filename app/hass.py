@@ -495,6 +495,26 @@ async def get_automations() -> List[Dict[str, Any]]:
         
     return result
 
+
+async def get_automation_traces(automation_id: str) -> List[Dict[str, Any]]:
+    """Return Home Assistant's trace summaries newest first across retention buckets."""
+    from app.ws import call_ws
+
+    runs = await call_ws("trace/list", domain="automation", item_id=automation_id)
+    return sorted(
+        runs, key=lambda run: _parse_iso_dt(run["timestamp"]["start"]), reverse=True
+    )
+
+
+async def get_automation_trace(automation_id: str, run_id: str) -> Dict[str, Any]:
+    """Fetch one run with its full tree of trace steps."""
+    from app.ws import call_ws
+
+    return await call_ws(
+        "trace/get", domain="automation", item_id=automation_id, run_id=run_id
+    )
+
+
 @handle_api_errors
 async def reload_automations() -> Dict[str, Any]:
     """Reload all automations in Home Assistant"""
@@ -633,7 +653,9 @@ async def get_hass_error_log(
         }
 
 @handle_api_errors
-async def get_entity_history(entity_id: str, hours: int) -> List[Dict[str, Any]]:
+async def get_entity_history(
+    entity_id: str, hours: int, attributes: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
     """
     Get the history of an entity's state changes from Home Assistant.
 
@@ -644,32 +666,8 @@ async def get_entity_history(entity_id: str, hours: int) -> List[Dict[str, Any]]
     Returns:
         A list of state change objects, or an error dictionary.
     """
-    client = await get_client()
-    
-    # Calculate the end time for the history lookup
     end_time = datetime.now(timezone.utc)
-    end_time_iso = end_time.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    # Calculate the start time for the history lookup based on end_time
-    start_time = end_time - timedelta(hours=hours)
-    start_time_iso = start_time.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    # Construct the API URL
-    url = f"{HA_URL}/api/history/period/{start_time_iso}"
-    
-    # Set query parameters
-    params = {
-        "filter_entity_id": entity_id,
-        "minimal_response": "true",
-        "end_time": end_time_iso,
-    }
-    
-    # Make the API call
-    response = await client.get(url, headers=get_ha_headers(), params=params)
-    response.raise_for_status()
-    
-    # Return the JSON response
-    return response.json()
+    return await _fetch_history(entity_id, end_time - timedelta(hours=hours), end_time, attributes)
 
 
 def _parse_iso_dt(value: Union[str, datetime]) -> datetime:
@@ -696,6 +694,7 @@ async def get_entity_history_range(
     entity_id: str,
     start_time: Union[str, datetime],
     end_time: Optional[Union[str, datetime]] = None,
+    attributes: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Get state-change history for an entity within a date/time range.
 
@@ -718,13 +717,23 @@ async def get_entity_history_range(
     if start_dt >= end_dt:
         raise ValueError("start_time must be before end_time")
 
+    return await _fetch_history(entity_id, start_dt, end_dt, attributes)
+
+
+async def _fetch_history(
+    entity_id: str, start_dt: datetime, end_dt: datetime, attributes: Optional[List[str]],
+) -> List[Dict[str, Any]]:
     client = await get_client()
     url = f"{HA_URL}/api/history/period/{start_dt.strftime('%Y-%m-%dT%H:%M:%SZ')}"
     params = {
         "filter_entity_id": entity_id,
-        "minimal_response": "true",
         "end_time": end_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    # Minimal responses omit attributes on intermediate states.
+    if attributes is None:
+        params["minimal_response"] = "true"
+    elif not attributes:
+        params["no_attributes"] = "true"
     response = await client.get(url, headers=get_ha_headers(), params=params)
     response.raise_for_status()
     return response.json()

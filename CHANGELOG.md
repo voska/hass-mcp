@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- List recent automation runs with `list_automation_traces` and inspect each
+  step of a run with `get_automation_trace`.
+
 ## [0.6.4] - 2026-12-19
 
 ### Fixed

@@ -289,6 +289,22 @@ class TestHassAPI:
         assert test_str_function.__doc__ == "Test function that returns a string."
 
 
+async def test_get_automation_traces_orders_mixed_offsets():
+    from app import hass
+
+    older = {"run_id": "1", "timestamp": {"start": "2026-05-16T09:00:00+02:00"}}
+    newer = {"run_id": "2", "timestamp": {"start": "2026-05-16T08:00:00Z"}}
+    with patch("app.ws.call_ws", return_value=[newer, older]):
+        assert await hass.get_automation_traces("123") == [newer, older]
+
+
+async def test_get_automation_traces_empty():
+    from app import hass
+
+    with patch("app.ws.call_ws", return_value=[]):
+        assert await hass.get_automation_traces("123") == []
+
+
 class TestSSLContext:
     """The TLS verification layer must support both OS-native trust stores
     (laptop users who installed their CA at the OS level) and explicit
