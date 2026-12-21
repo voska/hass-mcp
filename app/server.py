@@ -989,6 +989,32 @@ async def get_automation_config(
 
 
 @mcp.tool()
+@async_handler("get_script_config")
+async def get_script_config(
+    entity_id: str, redact_sensitive: bool = True
+) -> dict[str, Any]:
+    """Get one script's configuration (sequence, fields, mode) as JSON.
+
+    Read-only. Requires a Home Assistant admin token: the config is read
+    from the UI editor endpoint using the script's configured key, which
+    is resolved through the entity registry so a renamed entity ID still
+    finds its script. Scripts whose config the editor cannot retrieve
+    return a clear error.
+
+    Sensitive values (passwords, tokens, authorization headers, webhook
+    IDs, alarm codes, credentials embedded in URLs) are redacted by
+    default, keeping the config structure and non-sensitive values. Set
+    redact_sensitive=False only when the raw values are explicitly needed.
+
+    Examples:
+        get_script_config("script.turn_off_lights")
+    """
+    return await hass.get_script_config(
+        entity_id, redact_sensitive=redact_sensitive
+    )
+
+
+@mcp.tool()
 @async_handler("list_automation_traces")
 async def list_automation_traces(automation_id: str, limit: int = 10) -> dict[str, Any]:
     """List recent automation runs, newest first. Requires Home Assistant admin access.

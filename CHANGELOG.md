@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Read a script's sequence, fields and mode by entity ID with
+  `get_script_config`, the scripts half of #31. It requires a Home
+  Assistant admin token, resolves the script's configured key through
+  the entity registry so renamed entity IDs still work, and redacts
+  sensitive values by default.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added
