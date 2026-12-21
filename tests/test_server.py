@@ -187,6 +187,7 @@ class TestMCPServer:
             "restart_ha",
             "list_automations",
             "get_automation_config",
+            "get_script_config",
             "search_entities_tool", 
             "system_overview",
             "get_error_log",

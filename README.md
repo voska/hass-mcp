@@ -256,7 +256,14 @@ Hass-MCP provides several tools for interacting with Home Assistant:
   requires a Home Assistant admin token. Sensitive values (passwords,
   tokens, authorization headers, webhook IDs, alarm codes, credentials in
   URLs) are redacted by default; pass `redact_sensitive=false` only when
-  the raw values are explicitly needed. Scripts are not included yet.
+  the raw values are explicitly needed.
+- `get_script_config`: Get one script's configuration (sequence, fields,
+  mode) as JSON by entity ID, e.g.
+  `get_script_config("script.turn_off_lights")`. Read-only and requires a
+  Home Assistant admin token. The script's configured key is resolved
+  through the entity registry, so a renamed entity ID still finds its
+  script. Sensitive values are redacted by default, as with
+  `get_automation_config`.
 - `list_automation_traces`: List recent runs, newest first, with run IDs,
   timestamps, execution status and any errors. The limit defaults to 10 and
   must be positive. To find the automation ID, call `get_entity` with

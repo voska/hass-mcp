@@ -585,6 +585,45 @@ def _redact_sensitive(value: Any, _force: bool = False) -> Any:
     return value
 
 
+async def _get_editor_config(
+    kind: str, entity_id: str, config_id: Any, redact_sensitive: bool
+) -> Dict[str, Any]:
+    """Read ``GET /api/config/<kind>/config/<id>`` (the UI editor endpoint).
+
+    ``kind`` is ``automation`` or ``script``; the endpoint requires an admin
+    token. Sensitive values are redacted unless explicitly disabled,
+    because the result goes into an LLM context.
+    """
+    client = await get_client()
+    config_response = await client.get(
+        f"{HA_URL}/api/config/{kind}/config/{quote(str(config_id), safe='')}",
+        headers=get_ha_headers(),
+    )
+    if config_response.status_code == 404:
+        return {
+            "error": f"{kind.capitalize()} config not found for {entity_id} "
+            f"(id {config_id}); it may not be editable in the UI editor"
+        }
+    if config_response.status_code in (401, 403):
+        return {
+            "error": f"Retrieving {kind} config requires a Home Assistant "
+            f"admin token (HTTP {config_response.status_code})"
+        }
+    config_response.raise_for_status()
+    config = config_response.json()
+    if not isinstance(config, dict):
+        return {
+            "error": f"Unexpected {kind} config response for {entity_id}: "
+            "expected an object"
+        }
+    return {
+        "entity_id": entity_id,
+        "id": config_id,
+        "redacted": bool(redact_sensitive),
+        "config": _redact_sensitive(config) if redact_sensitive else config,
+    }
+
+
 @handle_api_errors
 async def get_automation_config(
     entity_id: str, redact_sensitive: bool = True
@@ -623,33 +662,60 @@ async def get_automation_config(
             "automations created in the UI editor have one"
         }
 
-    config_response = await client.get(
-        f"{HA_URL}/api/config/automation/config/{quote(str(automation_id), safe='')}",
-        headers=get_ha_headers(),
+    return await _get_editor_config(
+        "automation", entity_id, automation_id, redact_sensitive
     )
-    if config_response.status_code == 404:
+
+
+@handle_api_errors
+async def get_script_config(
+    entity_id: str, redact_sensitive: bool = True
+) -> Dict[str, Any]:
+    """Return one script's editor config as JSON (read-only).
+
+    Reads ``GET /api/config/script/config/<key>``, which requires an admin
+    token. The key is the script's registry ``unique_id``, not necessarily
+    the entity ID suffix: renaming ``script.turn_off_lights`` to
+    ``script.lights_off`` leaves the key (and the service name) unchanged,
+    so the key is resolved through the entity registry. When the registry
+    has no entry for the script, the entity ID suffix is the key. Sensitive
+    values are redacted by default because the result goes into an LLM
+    context; pass ``redact_sensitive=False`` only when the raw values are
+    explicitly needed.
+    """
+    entity_id = entity_id.lower()
+    if not _VALID_ENTITY_ID.fullmatch(entity_id) or not entity_id.startswith(
+        "script."
+    ):
         return {
-            "error": f"Automation config not found for {entity_id} "
-            f"(id {automation_id}); it may not be editable in the UI editor"
+            "error": "Invalid script entity ID: expected an entity ID "
+            "like 'script.turn_off_lights'"
         }
-    if config_response.status_code in (401, 403):
-        return {
-            "error": "Retrieving automation config requires a Home Assistant "
-            f"admin token (HTTP {config_response.status_code})"
-        }
-    config_response.raise_for_status()
-    config = config_response.json()
-    if not isinstance(config, dict):
-        return {
-            "error": f"Unexpected automation config response for {entity_id}: "
-            "expected an object"
-        }
-    return {
-        "entity_id": entity_id,
-        "id": automation_id,
-        "redacted": bool(redact_sensitive),
-        "config": _redact_sensitive(config) if redact_sensitive else config,
-    }
+
+    client = await get_client()
+    state_response = await client.get(
+        f"{HA_URL}/api/states/{entity_id}", headers=get_ha_headers()
+    )
+    if state_response.status_code == 404:
+        return {"error": f"Script not found: {entity_id}"}
+    state_response.raise_for_status()
+
+    script_id = entity_id.split(".", 1)[1]
+    try:
+        from app.ws import call_ws
+
+        entry = await call_ws("config/entity_registry/get", entity_id=entity_id)
+    except Exception:
+        # No registry entry (or no admin access to it): the suffix is the
+        # key unless the entity was renamed, and a non-admin token still
+        # gets the clear admin error from the config endpoint below.
+        entry = None
+    if isinstance(entry, dict) and entry.get("unique_id"):
+        script_id = entry["unique_id"]
+
+    return await _get_editor_config(
+        "script", entity_id, script_id, redact_sensitive
+    )
 
 
 async def get_automation_traces(automation_id: str) -> List[Dict[str, Any]]:
