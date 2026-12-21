@@ -118,8 +118,9 @@ async def test_call_ws_auth_failure_raises(monkeypatch):
     ])
     _patch_connect(monkeypatch, fake)
 
-    with pytest.raises(HassWebSocketError, match="auth"):
+    with pytest.raises(HassWebSocketError, match="auth") as exc:
         await call_ws("recorder/statistics_during_period")
+    assert exc.value.code is None
 
 
 async def test_call_ws_request_failure_raises(monkeypatch):
@@ -132,8 +133,40 @@ async def test_call_ws_request_failure_raises(monkeypatch):
     ])
     _patch_connect(monkeypatch, fake)
 
-    with pytest.raises(HassWebSocketError, match="not_found|no such entity"):
+    with pytest.raises(HassWebSocketError, match="not_found|no such entity") as exc:
         await call_ws("recorder/statistics_during_period")
+    # Callers branch on the structured code, not the message text.
+    assert exc.value.code == "not_found"
+
+
+async def test_call_ws_error_without_code_has_none_code(monkeypatch):
+    fake = _FakeWebSocket(script=[
+        json.dumps({"type": "auth_required"}),
+        json.dumps({"type": "auth_ok"}),
+        json.dumps({"id": 1, "type": "result", "success": False,
+                    "error": {"message": "boom"}}),
+    ])
+    _patch_connect(monkeypatch, fake)
+
+    with pytest.raises(HassWebSocketError) as exc:
+        await call_ws("config/entity_registry/get", entity_id="script.x")
+    assert exc.value.code is None
+
+
+async def test_call_ws_malformed_response_lends_no_error_code(monkeypatch):
+    """A response without explicit success=False is not HA answering the
+    request, so its error code must not reach callers."""
+    fake = _FakeWebSocket(script=[
+        json.dumps({"type": "auth_required"}),
+        json.dumps({"type": "auth_ok"}),
+        json.dumps({"id": 1, "type": "result",
+                    "error": {"code": "not_found", "message": "no such entity"}}),
+    ])
+    _patch_connect(monkeypatch, fake)
+
+    with pytest.raises(HassWebSocketError) as exc:
+        await call_ws("config/entity_registry/get", entity_id="script.x")
+    assert exc.value.code is None
 
 
 async def test_call_ws_https_uses_wss(monkeypatch):

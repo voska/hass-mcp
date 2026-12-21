@@ -118,14 +118,54 @@ async def test_renamed_entity_resolves_config_key_from_registry():
 
 
 @pytest.mark.asyncio
-async def test_registry_failure_falls_back_to_entity_suffix():
+async def test_registry_not_found_falls_back_to_entity_suffix():
     client = _client(_response(200, _state()), _response(200, copy.deepcopy(CONFIG)))
-    registry = AsyncMock(side_effect=HassWebSocketError("not found"))
+    registry = AsyncMock(
+        side_effect=HassWebSocketError("not found", code="not_found")
+    )
 
     result = await _call(client, registry)
 
     assert result["id"] == "turn_off_lights"
     assert result["config"]["alias"] == "Turn Off Lights"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "side_effect",
+    [
+        HassWebSocketError("unauthorized", code="unauthorized"),
+        HassWebSocketError("unknown error", code="unknown_error"),
+        # The message mentioning not_found is not HA answering not_found;
+        # only the structured code may trigger the suffix fallback.
+        HassWebSocketError("WS request failed: not_found"),
+        ConnectionError("websocket unreachable"),
+    ],
+)
+async def test_registry_failure_other_than_not_found_does_not_fall_back(side_effect):
+    # A renamed script must never be resolved by guessing the suffix:
+    # that key can belong to a different script.
+    client = _client(_response(200, _state("script.lights_off")))
+    registry = AsyncMock(side_effect=side_effect)
+
+    result = await _call(client, registry, entity_id="script.lights_off")
+
+    assert "error" in result
+    assert "config" not in result
+    # Only the state lookup ran; the config endpoint was never requested.
+    assert client.get.call_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", [None, {}, {"unique_id": ""}, {"unique_id": None}])
+async def test_registry_entry_without_unique_id_is_an_error(entry):
+    client = _client(_response(200, _state()))
+    registry = AsyncMock(return_value=entry)
+
+    result = await _call(client, registry)
+
+    assert "error" in result
+    assert client.get.call_count == 1
 
 
 @pytest.mark.asyncio

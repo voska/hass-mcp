@@ -32,7 +32,17 @@ def _ws_url() -> str:
 
 
 class HassWebSocketError(Exception):
-    """Raised when the HA WebSocket API returns an error response."""
+    """Raised when the HA WebSocket API returns an error response.
+
+    ``code`` carries HA's structured error code (e.g. ``"not_found"``)
+    when the failure came from a request response that provided one, so
+    callers can branch on it instead of matching the message text. It is
+    ``None`` for handshake/auth failures and errors without a code.
+    """
+
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        self.code = code
 
 
 async def call_ws(message_type: str, **payload: Any) -> Any:
@@ -75,7 +85,17 @@ async def call_ws(message_type: str, **payload: Any) -> Any:
         response = json.loads(await ws.recv())
 
         if not response.get("success", False):
+            # Only an explicit success=False is HA answering the request;
+            # a malformed response without it must not lend its error
+            # code to callers that branch on it (e.g. not_found).
+            error = response.get("error")
+            code = (
+                error.get("code")
+                if response.get("success") is False and isinstance(error, dict)
+                else None
+            )
             raise HassWebSocketError(
-                f"WS request {message_type!r} failed: {response.get('error', response)}"
+                f"WS request {message_type!r} failed: {response.get('error', response)}",
+                code=code if isinstance(code, str) else None,
             )
         return response.get("result")

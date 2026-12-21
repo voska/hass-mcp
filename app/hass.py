@@ -700,18 +700,38 @@ async def get_script_config(
         return {"error": f"Script not found: {entity_id}"}
     state_response.raise_for_status()
 
-    script_id = entity_id.split(".", 1)[1]
     try:
-        from app.ws import call_ws
+        from app.ws import call_ws, HassWebSocketError
 
         entry = await call_ws("config/entity_registry/get", entity_id=entity_id)
+    except HassWebSocketError as exc:
+        if exc.code != "not_found":
+            # Only HA explicitly reporting no registry entry may fall
+            # back to the suffix. Any other failure (auth, connection,
+            # ...) leaves the real key unknown, and guessing the suffix
+            # could return another script's config for a renamed entity.
+            return {
+                "error": f"Failed to resolve script {entity_id} through the "
+                "entity registry; not guessing its config key from the "
+                "entity ID suffix"
+            }
+        # No registry entry: the entity was never renamed, so the suffix
+        # is the config key.
+        script_id = entity_id.split(".", 1)[1]
     except Exception:
-        # No registry entry (or no admin access to it): the suffix is the
-        # key unless the entity was renamed, and a non-admin token still
-        # gets the clear admin error from the config endpoint below.
-        entry = None
-    if isinstance(entry, dict) and entry.get("unique_id"):
-        script_id = entry["unique_id"]
+        return {
+            "error": f"Failed to resolve script {entity_id} through the "
+            "entity registry; not guessing its config key from the "
+            "entity ID suffix"
+        }
+    else:
+        unique_id = entry.get("unique_id") if isinstance(entry, dict) else None
+        if not unique_id:
+            return {
+                "error": f"Entity registry entry for script {entity_id} has "
+                "no unique_id, so its config key cannot be resolved"
+            }
+        script_id = unique_id
 
     return await _get_editor_config(
         "script", entity_id, script_id, redact_sensitive
