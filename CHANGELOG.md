@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `get_automation_trace` and `list_automation_traces` now redact sensitive
+  values by default, as `get_automation_config` and `get_script_config`
+  already did. A trace embeds the automation's config and the variables
+  and service data each step ran with, so passwords, tokens, authorization
+  headers and webhook IDs in it reached the LLM context unredacted. Pass
+  `redact_sensitive=False` only when the raw values are explicitly needed.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
