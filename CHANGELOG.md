@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
 ### Added
 - Read a script's sequence, fields and mode by entity ID with
   `get_script_config`, the scripts half of #31. It requires a Home
   Assistant admin token, resolves the script's configured key through
   the entity registry so renamed entity IDs still work, and redacts
   sensitive values by default.
+  Thanks to @zhaozhan110527-commits ([#96]).
 
 ## [0.7.0] - 2026-12-20
 
@@ -214,7 +217,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/voska/hass-mcp/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/voska/hass-mcp/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/voska/hass-mcp/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/voska/hass-mcp/compare/v0.6.2...v0.6.3
@@ -245,3 +249,4 @@ Initial PyPI release.
 [#70]: https://github.com/voska/hass-mcp/pull/70
 [#92]: https://github.com/voska/hass-mcp/pull/92
 [#93]: https://github.com/voska/hass-mcp/pull/93
+[#96]: https://github.com/voska/hass-mcp/pull/96
