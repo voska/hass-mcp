@@ -738,23 +738,41 @@ async def get_script_config(
     )
 
 
-async def get_automation_traces(automation_id: str) -> List[Dict[str, Any]]:
-    """Return Home Assistant's trace summaries newest first across retention buckets."""
+async def get_automation_traces(
+    automation_id: str, redact_sensitive: bool = True
+) -> List[Dict[str, Any]]:
+    """Return Home Assistant's trace summaries newest first across retention buckets.
+
+    Sensitive values are redacted by default, as in the automation and
+    script config tools: a summary's error text can carry credentials
+    embedded in a URL or an authorization header.
+    """
     from app.ws import call_ws
 
     runs = await call_ws("trace/list", domain="automation", item_id=automation_id)
-    return sorted(
+    runs = sorted(
         runs, key=lambda run: _parse_iso_dt(run["timestamp"]["start"]), reverse=True
     )
+    return _redact_sensitive(runs) if redact_sensitive else runs
 
 
-async def get_automation_trace(automation_id: str, run_id: str) -> Dict[str, Any]:
-    """Fetch one run with its full tree of trace steps."""
+async def get_automation_trace(
+    automation_id: str, run_id: str, redact_sensitive: bool = True
+) -> Dict[str, Any]:
+    """Fetch one run with its full tree of trace steps.
+
+    A trace embeds the automation's config and the variables and service
+    data each step ran with, so it carries the same credentials
+    ``get_automation_config`` redacts. They are redacted by default here
+    too; pass ``redact_sensitive=False`` only when the raw values are
+    explicitly needed.
+    """
     from app.ws import call_ws
 
-    return await call_ws(
+    trace = await call_ws(
         "trace/get", domain="automation", item_id=automation_id, run_id=run_id
     )
+    return _redact_sensitive(trace) if redact_sensitive else trace
 
 
 @handle_api_errors

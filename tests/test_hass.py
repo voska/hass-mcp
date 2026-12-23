@@ -305,6 +305,63 @@ async def test_get_automation_traces_empty():
         assert await hass.get_automation_traces("123") == []
 
 
+async def test_get_automation_trace_redacts_sensitive_values_by_default():
+    from app import hass
+
+    trace = {
+        "run_id": "abc",
+        "config": {
+            "alias": "Notify",
+            "action": [
+                {
+                    "service": "rest_command.notify",
+                    "data": {
+                        "password": "hunter2",
+                        "url": "https://example.com/api/webhook/secret-id",
+                    },
+                }
+            ],
+        },
+        "trace": {
+            "action/0": [
+                {
+                    "result": {"params": {"service_data": {"api_key": "key123"}}},
+                    "variables": {"token": "tok456", "message": "hello"},
+                }
+            ]
+        },
+    }
+    with patch("app.ws.call_ws", return_value=trace):
+        redacted = await hass.get_automation_trace("123", "abc")
+        raw = await hass.get_automation_trace("123", "abc", redact_sensitive=False)
+
+    action = redacted["config"]["action"][0]["data"]
+    assert action["password"] == "***"
+    assert action["url"] == "https://example.com/api/webhook/***"
+    step = redacted["trace"]["action/0"][0]
+    assert step["result"]["params"]["service_data"]["api_key"] == "***"
+    assert step["variables"] == {"token": "***", "message": "hello"}
+    assert raw == trace
+
+
+async def test_get_automation_traces_redacts_error_text_by_default():
+    from app import hass
+
+    runs = [
+        {
+            "run_id": "1",
+            "timestamp": {"start": "2026-05-16T08:00:00Z"},
+            "error": "POST https://example.com/api/webhook/secret-id failed",
+        }
+    ]
+    with patch("app.ws.call_ws", return_value=runs):
+        redacted = await hass.get_automation_traces("123")
+        raw = await hass.get_automation_traces("123", redact_sensitive=False)
+
+    assert redacted[0]["error"] == "POST https://example.com/api/webhook/*** failed"
+    assert raw == runs
+
+
 class TestSSLContext:
     """The TLS verification layer must support both OS-native trust stores
     (laptop users who installed their CA at the OS level) and explicit

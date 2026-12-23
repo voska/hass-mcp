@@ -270,7 +270,11 @@ Hass-MCP provides several tools for interacting with Home Assistant:
   `detailed=True` and read `attributes.id`.
 - `get_automation_trace`: Use a run ID from `list_automation_traces` to inspect
   the trigger, conditions, actions, timing and errors. Both trace tools
-  require Home Assistant admin access.
+  require Home Assistant admin access. A trace embeds the automation's
+  config and the variables and service data each step ran with, so both
+  trace tools redact sensitive values by default, as
+  `get_automation_config` does; pass `redact_sensitive=False` only when the
+  raw values are explicitly needed.
 - `render_template`: Render a Jinja template with optional variables against
   live Home Assistant state. Home Assistant requires an admin token for
   `/api/template`.
