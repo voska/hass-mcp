@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-23
+
 ### Fixed
 - `get_automation_trace` and `list_automation_traces` now redact sensitive
   values by default, as `get_automation_config` and `get_script_config`
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and service data each step ran with, so passwords, tokens, authorization
   headers and webhook IDs in it reached the LLM context unredacted. Pass
   `redact_sensitive=False` only when the raw values are explicitly needed.
+  Thanks to @zhaozhan110527-commits ([#98]).
 
 ## [0.8.0] - 2026-12-22
 
@@ -225,7 +228,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/voska/hass-mcp/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/voska/hass-mcp/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/voska/hass-mcp/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/voska/hass-mcp/compare/v0.6.3...v0.6.4
@@ -258,3 +262,4 @@ Initial PyPI release.
 [#92]: https://github.com/voska/hass-mcp/pull/92
 [#93]: https://github.com/voska/hass-mcp/pull/93
 [#96]: https://github.com/voska/hass-mcp/pull/96
+[#98]: https://github.com/voska/hass-mcp/pull/98
