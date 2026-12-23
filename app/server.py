@@ -4,7 +4,7 @@ import json
 import httpx
 from typing import List, Dict, Any, Optional, Callable, Awaitable, TypeVar, Union, cast
 
-from app.config import RedactingFormatter, parse_disabled_tools
+from app.config import RedactingFormatter, parse_disabled_tools, sanitize_for_logging
 
 # Set up logging
 _log_handler = logging.StreamHandler()
@@ -959,7 +959,7 @@ async def list_automations() -> List[Dict[str, Any]]:
             
         return automations
     except Exception as e:
-        logger.error(f"Error in list_automations: {str(e)}")
+        logger.error(f"Error in list_automations: {sanitize_for_logging(str(e))}")
         return []
 
 
@@ -1034,7 +1034,7 @@ async def list_automation_traces(
     try:
         _validate_limit(limit)
     except ValueError as e:
-        return {"automation_id": automation_id, "error": str(e), "traces": []}
+        return {"automation_id": automation_id, "error": sanitize_for_logging(str(e)), "traces": []}
     runs = await hass.get_automation_traces(
         automation_id, redact_sensitive=redact_sensitive
     )
@@ -1738,12 +1738,12 @@ async def get_history(
             history_data, entity_id, limit=limit, attributes=attributes
         )
     except ValueError as e:
-        return {"entity_id": entity_id, "error": str(e), "states": [], "count": 0}
+        return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "states": [], "count": 0}
     except Exception as e:
-        logger.error(f"Error processing history for {entity_id}: {str(e)}")
+        logger.error(f"Error processing history for {entity_id}: {sanitize_for_logging(str(e))}")
         return {
             "entity_id": entity_id,
-            "error": f"Error processing history: {str(e)}",
+            "error": f"Error processing history: {sanitize_for_logging(str(e))}",
             "states": [],
             "count": 0
         }
@@ -1894,7 +1894,7 @@ async def get_history_range(
             entity_id, start_time, end_time, attributes=attributes
         )
     except ValueError as e:
-        return {"entity_id": entity_id, "error": str(e), "states": [], "count": 0}
+        return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "states": [], "count": 0}
     return _flatten_history(history_data, entity_id, limit=limit, attributes=attributes)
 
 
@@ -1962,7 +1962,7 @@ async def get_statistics(
             await get_entity_statistics(entity_id, hours=hours, period=period), limit
         )
     except ValueError as e:
-        return {"entity_id": entity_id, "error": str(e), "statistics": []}
+        return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "statistics": []}
 
 
 @mcp.tool()
@@ -2012,7 +2012,7 @@ async def get_statistics_range(
             limit,
         )
     except ValueError as e:
-        return {"entity_id": entity_id, "error": str(e), "statistics": []}
+        return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "statistics": []}
 
 
 @mcp.tool()

@@ -12,7 +12,7 @@ from urllib.parse import quote
 import truststore
 
 from app.areas import get_area, get_all_areas
-from app.config import HA_URL, HA_TOKEN, REDACTED, get_ha_headers
+from app.config import HA_URL, HA_TOKEN, REDACTED, get_ha_headers, mask_ha_token, sanitize_for_logging
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ def handle_api_errors(func: F) -> F:
         
         # Prepare error formatters based on return type
         def format_error(msg: str) -> Any:
+            msg = sanitize_for_logging(msg)
             if is_dict_return:
                 return {"error": msg}
             elif is_list_return:
@@ -85,7 +86,7 @@ def handle_api_errors(func: F) -> F:
                 return format_error("No Home Assistant token provided. Please set HA_TOKEN in .env file.")
             
             # Call the original function
-            return await func(*args, **kwargs)
+            return mask_ha_token(await func(*args, **kwargs))
         except httpx.ConnectError:
             return format_error(f"Connection error: Cannot connect to Home Assistant at {HA_URL}")
         except httpx.TimeoutException:
@@ -461,7 +462,7 @@ async def summarize_domain(domain: str, example_limit: int = 3) -> Dict[str, Any
         
         return summary
     except Exception as e:
-        return {"error": f"Error generating domain summary: {str(e)}"}
+        return {"error": f"Error generating domain summary: {sanitize_for_logging(str(e))}"}
 
 @handle_api_errors
 async def get_automations() -> List[Dict[str, Any]]:
@@ -492,7 +493,7 @@ async def get_automations() -> List[Dict[str, Any]]:
             result.append(automation_info)
     except (TypeError, KeyError) as e:
         # Handle errors in processing the entities
-        return {"error": f"Error processing automation entities: {str(e)}"}
+        return {"error": f"Error processing automation entities: {sanitize_for_logging(str(e))}"}
         
     return result
 
@@ -753,7 +754,7 @@ async def get_automation_traces(
     runs = sorted(
         runs, key=lambda run: _parse_iso_dt(run["timestamp"]["start"]), reverse=True
     )
-    return _redact_sensitive(runs) if redact_sensitive else runs
+    return mask_ha_token(_redact_sensitive(runs) if redact_sensitive else runs)
 
 
 async def get_automation_trace(
@@ -772,7 +773,7 @@ async def get_automation_trace(
     trace = await call_ws(
         "trace/get", domain="automation", item_id=automation_id, run_id=run_id
     )
-    return _redact_sensitive(trace) if redact_sensitive else trace
+    return mask_ha_token(_redact_sensitive(trace) if redact_sensitive else trace)
 
 
 @handle_api_errors
@@ -885,17 +886,17 @@ async def get_hass_error_log(
             response = await client.get(hassio_url, headers=headers, timeout=30)
 
             if response.status_code == 200:
-                return parse_log_text(response.text)
+                return sanitize_for_logging(parse_log_text(response.text))
 
             # Fall back to standalone Home Assistant.
             standalone_url = f"{HA_URL}/api/error_log"
             response = await client.get(standalone_url, headers=headers, timeout=30)
 
             if response.status_code == 200:
-                return parse_log_text(response.text)
+                return sanitize_for_logging(parse_log_text(response.text))
 
             return {
-                "error": f"Error retrieving error log: {response.status_code} {response.reason_phrase}",
+                "error": f"Error retrieving error log: {response.status_code} {sanitize_for_logging(response.reason_phrase)}",
                 "details": "Neither /api/hassio/core/logs nor /api/error_log are available",
                 "log_text": "",
                 "error_count": 0,
@@ -903,9 +904,9 @@ async def get_hass_error_log(
                 "integration_mentions": {},
             }
     except Exception as e:
-        logger.error(f"Error retrieving Home Assistant error log: {str(e)}")
+        logger.error(f"Error retrieving Home Assistant error log: {sanitize_for_logging(str(e))}")
         return {
-            "error": f"Error retrieving error log: {str(e)}",
+            "error": f"Error retrieving error log: {sanitize_for_logging(str(e))}",
             "log_text": "",
             "error_count": 0,
             "warning_count": 0,
@@ -1205,8 +1206,8 @@ async def get_system_overview() -> Dict[str, Any]:
         
         return overview
     except Exception as e:
-        logger.error(f"Error generating system overview: {str(e)}")
-        return {"error": f"Error generating system overview: {str(e)}"}
+        logger.error(f"Error generating system overview: {sanitize_for_logging(str(e))}")
+        return {"error": f"Error generating system overview: {sanitize_for_logging(str(e))}"}
 
 
 @handle_api_errors
