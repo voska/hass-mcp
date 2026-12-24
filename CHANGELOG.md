@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-24
+
+### Fixed
+- The server now waits up to 30 seconds for each WebSocket reply from
+  Home Assistant. A missing reply during a dashboard edit used to block
+  all later edits to the same dashboard.
+  Thanks to @zhaozhan110527-commits ([#101]).
+
+### Security
+- The server now masks `HA_TOKEN` in Home Assistant API results and
+  automation traces, even with `redact_sensitive=False`. It masks
+  `HA_TOKEN`, bearer tokens and Authorization header values in API and
+  WebSocket error messages and in logs returned by `get_error_log`.
+  Dashboard tools still return their own results and errors unmasked.
+  Thanks to @zhaozhan110527-commits ([#100]).
+
 ## [0.8.1] - 2026-12-23
 
 ### Fixed
@@ -228,7 +244,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/voska/hass-mcp/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/voska/hass-mcp/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/voska/hass-mcp/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/voska/hass-mcp/compare/v0.6.4...v0.7.0
@@ -263,3 +280,5 @@ Initial PyPI release.
 [#93]: https://github.com/voska/hass-mcp/pull/93
 [#96]: https://github.com/voska/hass-mcp/pull/96
 [#98]: https://github.com/voska/hass-mcp/pull/98
+[#100]: https://github.com/voska/hass-mcp/pull/100
+[#101]: https://github.com/voska/hass-mcp/pull/101
