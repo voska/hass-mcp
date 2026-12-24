@@ -12,6 +12,7 @@ native trust store via truststore, with `SSL_CERT_FILE` as the explicit
 override. Use `ws://` for HTTP HA, `wss://` for HTTPS HA.
 """
 from typing import Any, Dict
+import asyncio
 import json
 import logging
 
@@ -45,11 +46,18 @@ class HassWebSocketError(Exception):
         self.code = code
 
 
-async def call_ws(message_type: str, **payload: Any) -> Any:
+async def call_ws(message_type: str, timeout: float = 30.0, **payload: Any) -> Any:
     """Send a single request over the HA WebSocket API and return its result.
 
     Args:
         message_type: HA WS message type, e.g. ``"recorder/statistics_during_period"``.
+        timeout: Seconds to wait for each message (auth_required, the
+            auth result, and the response). The websockets defaults
+            already bound connecting (``open_timeout``) and a dead peer
+            (ping/pong), but not a live HA whose handler never answers:
+            without this bound such a call hangs forever -- and on the
+            dashboard write path it holds the per-dashboard lock with
+            it, wedging every later edit of that dashboard.
         **payload: Additional fields merged into the request body.
 
     Returns:
@@ -57,16 +65,25 @@ async def call_ws(message_type: str, **payload: Any) -> Any:
         the message type (dict, list, etc.).
 
     Raises:
-        HassWebSocketError: HA replied with ``success=False`` or auth failed.
+        HassWebSocketError: HA replied with ``success=False``, auth
+            failed, or a wait exceeded ``timeout``.
     """
     url = _ws_url()
     ssl_ctx = _build_ssl_context() if url.startswith("wss://") else None
+
+    async def recv_json(ws: Any, stage: str) -> Any:
+        try:
+            return json.loads(await asyncio.wait_for(ws.recv(), timeout))
+        except asyncio.TimeoutError:
+            raise HassWebSocketError(
+                f"Timed out after {timeout}s waiting for HA WebSocket {stage}"
+            ) from None
 
     async with websockets.connect(
         url, ssl=ssl_ctx, max_size=None,  # Match HA's WS message limits
     ) as ws:
         # 1. Server sends auth_required first.
-        auth_required = json.loads(await ws.recv())
+        auth_required = await recv_json(ws, "auth_required")
         if auth_required.get("type") != "auth_required":
             raise HassWebSocketError(
                 f"Unexpected initial WS message: {auth_required}"
@@ -74,7 +91,7 @@ async def call_ws(message_type: str, **payload: Any) -> Any:
 
         # 2. Authenticate.
         await ws.send(json.dumps({"type": "auth", "access_token": HA_TOKEN}))
-        auth_result = json.loads(await ws.recv())
+        auth_result = await recv_json(ws, "auth result")
         if auth_result.get("type") != "auth_ok":
             raise HassWebSocketError(f"WS authentication failed: {auth_result}")
 
@@ -82,7 +99,7 @@ async def call_ws(message_type: str, **payload: Any) -> Any:
         #    `id` per connection; since we open a fresh connection per call,
         #    `1` is always valid.
         await ws.send(json.dumps({"id": 1, "type": message_type, **payload}))
-        response = json.loads(await ws.recv())
+        response = await recv_json(ws, f"response to {message_type!r}")
 
         if not response.get("success", False):
             # Only an explicit success=False is HA answering the request;

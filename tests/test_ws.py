@@ -187,3 +187,60 @@ async def test_call_ws_https_uses_wss(monkeypatch):
     await call_ws("recorder/statistics_during_period")
     assert captured["url"] == "wss://ha.example.internal:8123/api/websocket"
     assert captured["ssl"] is sentinel
+
+
+class _SilentWebSocket(_FakeWebSocket):
+    """Plays the script, then never replies again (wedged HA handler).
+
+    The connection itself stays healthy -- pings would still be answered
+    by the websockets library -- but the application-level message the
+    client is waiting for never arrives.
+    """
+
+    async def recv(self) -> str:
+        if self._to_send:
+            return self._to_send.pop(0)
+        await asyncio.Event().wait()  # never set
+        raise AssertionError("unreachable")
+
+
+@pytest.mark.parametrize("script,stage", [
+    ([], "auth_required"),
+    ([json.dumps({"type": "auth_required"})], "auth"),
+    ([
+        json.dumps({"type": "auth_required"}),
+        json.dumps({"type": "auth_ok"}),
+    ], "response"),
+])
+async def test_call_ws_times_out_when_ha_never_replies(monkeypatch, script, stage):
+    """A silent HA must raise HassWebSocketError, not hang the caller.
+
+    On the dashboard write path the caller holds the per-dashboard lock,
+    so an unbounded recv would wedge every later edit of that dashboard.
+    The outer wait_for keeps this test finite against the old code,
+    where ``timeout`` was swallowed into the request payload and the
+    recv hung forever.
+    """
+    fake = _SilentWebSocket(script=script)
+    _patch_connect(monkeypatch, fake)
+
+    with pytest.raises(HassWebSocketError, match="Timed out") as exc:
+        await asyncio.wait_for(
+            call_ws("lovelace/config/save", timeout=0.05), timeout=2
+        )
+    assert exc.value.code is None
+
+
+async def test_call_ws_timeout_is_not_sent_as_payload(monkeypatch):
+    """``timeout`` bounds the wait; it is not a field of the WS request."""
+    fake = _FakeWebSocket(script=[
+        json.dumps({"type": "auth_required"}),
+        json.dumps({"type": "auth_ok"}),
+        json.dumps({"id": 1, "type": "result", "success": True, "result": []}),
+    ])
+    _patch_connect(monkeypatch, fake)
+
+    await call_ws("lovelace/dashboards/list", timeout=5)
+    assert json.loads(fake.received[1]) == {
+        "id": 1, "type": "lovelace/dashboards/list",
+    }
