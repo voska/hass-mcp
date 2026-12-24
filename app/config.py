@@ -73,6 +73,19 @@ def validate_config() -> None:
         )
 
 
+def mask_ha_token(data: Any) -> Any:
+    """Keep the server credential out of results even for raw config requests."""
+    if not HA_TOKEN:
+        return data
+    if isinstance(data, str):
+        return data.replace(HA_TOKEN, REDACTED)
+    if isinstance(data, dict):
+        return {mask_ha_token(k): mask_ha_token(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return type(data)(mask_ha_token(v) for v in data)
+    return data
+
+
 def sanitize_for_logging(data: Any) -> Any:
     """Return a copy of data with HA_TOKEN, bearer and Authorization credentials redacted."""
     if isinstance(data, str):
@@ -82,7 +95,7 @@ def sanitize_for_logging(data: Any) -> Any:
         return _AUTHORIZATION.sub(rf"\g<1>{REDACTED}", data)
     if isinstance(data, Mapping):
         return {
-            k: REDACTED if str(k).lower() == "authorization" else sanitize_for_logging(v)
+            mask_ha_token(k): REDACTED if str(k).lower() == "authorization" else sanitize_for_logging(v)
             for k, v in data.items()
         }
     if isinstance(data, (list, tuple)):

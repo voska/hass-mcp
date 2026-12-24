@@ -18,7 +18,7 @@ import logging
 
 import websockets
 
-from app.config import HA_URL, HA_TOKEN
+from app.config import HA_URL, HA_TOKEN, sanitize_for_logging
 from app.hass import _build_ssl_context
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ class HassWebSocketError(Exception):
     """
 
     def __init__(self, message: str, *, code: str | None = None):
-        super().__init__(message)
+        super().__init__(sanitize_for_logging(message))
         self.code = code
 
 
