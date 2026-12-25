@@ -335,7 +335,7 @@ async def get_all_entities_resource() -> str:
         - Consider starting with a search if looking for specific entities
     """
     logger.info("Getting all entities as a resource")
-    entities = await get_entities(lean=True)
+    entities = await get_entities(lean=True, limit=0)
     
     # Check if there was an error
     if isinstance(entities, dict) and "error" in entities:
@@ -897,7 +897,7 @@ async def list_states_by_domain_resource(domain: str) -> str:
     page_size = 50
     
     # Get all entities for the specified domain (using lean format for token efficiency)
-    entities = await get_entities(domain=domain, lean=True)
+    entities = await get_entities(domain=domain, lean=True, limit=0)
     
     # Check if there was an error
     if isinstance(entities, dict) and "error" in entities:

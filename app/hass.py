@@ -278,7 +278,8 @@ async def get_entities(
     Args:
         domain: Optional domain to filter entities by (e.g., 'light', 'switch')
         search_query: Optional case-insensitive search term to filter by entity_id, friendly_name or other attributes
-        limit: Maximum number of entities to return (default: 100)
+        limit: Maximum number of entities to return (default: 100;
+            0 or negative means no limit)
         fields: Optional list of specific fields to include in each entity
         lean: If True (default), returns token-efficient versions with minimal fields
     
@@ -410,7 +411,7 @@ async def summarize_domain(domain: str, example_limit: int = 3) -> Dict[str, Any
     Returns:
         Dictionary with summary information
     """
-    entities = await get_entities(domain=domain)
+    entities = await get_entities(domain=domain, limit=0, lean=False)
     
     # Check if we got an error response
     if isinstance(entities, dict) and "error" in entities:
@@ -468,7 +469,7 @@ async def summarize_domain(domain: str, example_limit: int = 3) -> Dict[str, Any
 async def get_automations() -> List[Dict[str, Any]]:
     """Get a list of all automations from Home Assistant"""
     # Reuse the get_entities function with domain filtering
-    automation_entities = await get_entities(domain="automation")
+    automation_entities = await get_entities(domain="automation", limit=0, lean=False)
     
     # Check if we got an error response
     if isinstance(automation_entities, dict) and "error" in automation_entities:
@@ -939,7 +940,7 @@ def _parse_iso_dt(value: Union[str, datetime]) -> datetime:
     explicit offset). Raises ValueError on anything else.
     """
     if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
     if not isinstance(value, str):
         raise ValueError(f"datetime must be str or datetime, got {type(value).__name__}")
     s = value.strip()
@@ -947,7 +948,9 @@ def _parse_iso_dt(value: Union[str, datetime]) -> datetime:
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"
     dt = datetime.fromisoformat(s)
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    # Callers format the result with a trailing "Z", so an offset input
+    # must be converted to UTC, not merely relabelled.
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 @handle_api_errors

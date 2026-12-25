@@ -409,3 +409,66 @@ class TestSSLContext:
         # Standard SSLContext loaded from the file, not truststore.
         assert isinstance(ctx, ssl.SSLContext)
         assert not isinstance(ctx, truststore.SSLContext)
+
+class TestCompletenessAndTimezone:
+    """Regression tests: completeness callers must not inherit the
+    get_entities default limit of 100, and offset datetimes must be
+    converted to UTC before being labelled with a trailing Z."""
+
+    def _states_client(self, states):
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = states
+        mock_client = MagicMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        return mock_client
+
+    @pytest.mark.asyncio
+    async def test_summarize_domain_counts_beyond_default_limit(self):
+        from app.hass import summarize_domain
+
+        states = [
+            {"entity_id": f"light.lamp_{i}", "state": "on", "attributes": {}}
+            for i in range(150)
+        ]
+        with patch("app.hass.get_client", return_value=self._states_client(states)):
+            with patch("app.hass.get_all_areas", new=AsyncMock(return_value={})):
+                summary = await summarize_domain("light")
+        assert summary["total_count"] == 150
+        assert summary["state_distribution"] == {"on": 150}
+
+    @pytest.mark.asyncio
+    async def test_get_automations_beyond_default_limit(self):
+        states = [
+            {"entity_id": f"automation.auto_{i}", "state": "on", "attributes": {}}
+            for i in range(150)
+        ]
+        with patch("app.hass.get_client", return_value=self._states_client(states)):
+            with patch("app.hass.get_all_areas", new=AsyncMock(return_value={})):
+                automations = await get_automations()
+        assert len(automations) == 150
+
+    def test_parse_iso_dt_converts_offset_to_utc(self):
+        from datetime import timezone
+
+        from app.hass import _parse_iso_dt
+
+        dt = _parse_iso_dt("2026-01-15T12:00:00+02:00")
+        assert dt.tzinfo == timezone.utc
+        assert dt.strftime("%Y-%m-%dT%H:%M:%SZ") == "2026-01-15T10:00:00Z"
+        # Naive input is still assumed UTC, unchanged.
+        naive = _parse_iso_dt("2026-01-15T12:00:00")
+        assert naive.strftime("%Y-%m-%dT%H:%M:%SZ") == "2026-01-15T12:00:00Z"
+
+    @pytest.mark.asyncio
+    async def test_all_entities_resource_is_complete(self):
+        from app.server import get_all_entities_resource
+
+        states = [
+            {"entity_id": f"light.lamp_{i}", "state": "on", "attributes": {}}
+            for i in range(150)
+        ]
+        with patch("app.hass.get_client", return_value=self._states_client(states)):
+            with patch("app.hass.get_all_areas", new=AsyncMock(return_value={})):
+                text = await get_all_entities_resource()
+        assert "Total entities: 150" in text
