@@ -438,6 +438,8 @@ async def get_entities_by_area(
     """
     logger.info(f"Listing entities in area: {area} (domain={domain})")
     entities = await get_entities(domain=domain, limit=10_000, lean=lean)
+    if isinstance(entities, dict) and "error" in entities:
+        return {"error": entities["error"], "area": area, "count": 0, "entities": []}
 
     needle = area.strip().lower()
     matches = [
