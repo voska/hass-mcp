@@ -229,6 +229,28 @@ async def test_call_service_tool_reports_http_failure():
         assert payload["affected_entities"] == {"error": error}
 
 
+@pytest.mark.parametrize("status, body, success, error", [
+    pytest.param(200, [], True, None, id="empty-list"),
+    pytest.param(400, None, False, "HTTP error: 400 - Bad Request", id="http-failure"),
+])
+@respx.mock
+async def test_restart_ha_via_protocol(status, body, success, error):
+    import json
+
+    restart = respx.post("http://localhost:8123/api/services/homeassistant/restart").mock(
+        return_value=httpx.Response(status, json=body)
+    )
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("restart_ha", arguments={})
+        assert restart.call_count == 1
+        assert not result.isError, result.content
+        payload = json.loads(result.content[0].text)
+        assert payload["success"] is success
+        assert payload.get("error") == error
+
+
 @pytest.mark.parametrize("suffix", ["", "/detailed"], ids=["standard", "detailed"])
 @respx.mock
 async def test_read_entity_resource_renders_state(suffix):
