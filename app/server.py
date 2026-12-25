@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 from app.hass import (
     get_hass_version, get_entity_state, call_service, get_entities,
-    get_automations, restart_home_assistant,
+    get_automations,
     cleanup_client, filter_fields, summarize_domain, get_system_overview,
     get_hass_error_log, get_entity_history, get_entity_history_range,
     get_entity_statistics, get_entity_statistics_range,
@@ -1106,7 +1106,7 @@ async def restart_ha() -> Dict[str, Any]:
         Result of restart operation
     """
     logger.info("Restarting Home Assistant")
-    return await restart_home_assistant()
+    return await call_service_tool("homeassistant", "restart")
 
 @mcp.tool(annotations=_OPEN_WORLD_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("call_service")
