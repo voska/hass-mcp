@@ -48,6 +48,38 @@ mcp = FastMCP(
     json_response=_http_mode,
 )
 
+
+_READ_ONLY_ANNOTATIONS = types.ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+_ADDITIVE_WRITE_ANNOTATIONS = types.ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+_DESTRUCTIVE_ANNOTATIONS = types.ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS = types.ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+_OPEN_WORLD_DESTRUCTIVE_ANNOTATIONS = types.ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=False,
+    openWorldHint=True,
+)
+
 def async_handler(command_type: str):
     """
     Simple decorator that logs the command
@@ -63,7 +95,7 @@ def async_handler(command_type: str):
         return cast(Callable[..., Awaitable[T]], wrapper)
     return decorator
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_version")
 async def get_version() -> str:
     """
@@ -75,7 +107,7 @@ async def get_version() -> str:
     logger.info("Getting Home Assistant version")
     return await get_hass_version()
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_entity")
 async def get_entity(entity_id: str, fields: Optional[List[str]] = None, detailed: bool = False) -> dict:
     """
@@ -102,7 +134,7 @@ async def get_entity(entity_id: str, fields: Optional[List[str]] = None, detaile
         # Return lean format with essential fields
         return await get_entity_state(entity_id, lean=True)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("entity_action")
 async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, Any]] = None) -> dict:
     """
@@ -243,7 +275,7 @@ async def get_entity_resource(entity_id: str) -> str:
     
     return result
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_entities")
 async def list_entities(
     domain: Optional[str] = None, 
@@ -374,7 +406,7 @@ async def get_all_entities_resource() -> str:
     
     return result
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_entities_by_area")
 async def get_entities_by_area(
     area: str,
@@ -456,7 +488,7 @@ async def search_entities(query: str, limit: int) -> Union[List[Dict[str, Any]],
     return await get_entities(domain=domain, search_query=rest, limit=limit, lean=True)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("search_entities_tool")
 async def search_entities_tool(query: str, limit: int = 20) -> Dict[str, Any]:
     """
@@ -706,7 +738,7 @@ async def search_entities_resource_with_limit(query: str, limit: str) -> str:
 
 # The domain_summary_tool is already implemented, no need to duplicate it
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("domain_summary")
 async def domain_summary_tool(domain: str, example_limit: int = 3) -> Dict[str, Any]:
     """
@@ -731,7 +763,7 @@ async def domain_summary_tool(domain: str, example_limit: int = 3) -> Dict[str, 
     logger.info(f"Getting domain summary for: {domain}")
     return await summarize_domain(domain, example_limit)
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("system_overview")
 async def system_overview() -> Dict[str, Any]:
     """
@@ -925,7 +957,7 @@ async def list_states_by_domain_resource(domain: str) -> str:
     return result
 
 # Automation management MCP tools
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_automations")
 async def list_automations() -> List[Dict[str, Any]]:
     """
@@ -963,7 +995,7 @@ async def list_automations() -> List[Dict[str, Any]]:
         return []
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_automation_config")
 async def get_automation_config(
     entity_id: str, redact_sensitive: bool = True
@@ -988,7 +1020,7 @@ async def get_automation_config(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_script_config")
 async def get_script_config(
     entity_id: str, redact_sensitive: bool = True
@@ -1014,7 +1046,7 @@ async def get_script_config(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_automation_traces")
 async def list_automation_traces(
     automation_id: str, limit: int = 10, redact_sensitive: bool = True
@@ -1041,7 +1073,7 @@ async def list_automation_traces(
     return {"automation_id": automation_id, "traces": runs[:limit]}
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_automation_trace")
 async def get_automation_trace(
     automation_id: str, run_id: str, redact_sensitive: bool = True
@@ -1062,7 +1094,7 @@ async def get_automation_trace(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("restart_ha")
 async def restart_ha() -> Dict[str, Any]:
     """
@@ -1076,7 +1108,7 @@ async def restart_ha() -> Dict[str, Any]:
     logger.info("Restarting Home Assistant")
     return await restart_home_assistant()
 
-@mcp.tool()
+@mcp.tool(annotations=_OPEN_WORLD_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("call_service")
 async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
@@ -1130,7 +1162,7 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
 # prior config before overwriting (see restore_dashboard).
 # ---------------------------------------------------------------------------
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_dashboards")
 async def list_dashboards() -> List[Dict[str, Any]]:
     """
@@ -1143,7 +1175,7 @@ async def list_dashboards() -> List[Dict[str, Any]]:
     """
     return await lovelace.list_dashboards()
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_dashboard_config")
 async def get_dashboard_config(url_path: Optional[str] = None) -> Dict[str, Any]:
     """
@@ -1160,7 +1192,7 @@ async def get_dashboard_config(url_path: Optional[str] = None) -> Dict[str, Any]
     """
     return await lovelace.get_dashboard_config(url_path)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS)
 @async_handler("set_dashboard_config")
 async def set_dashboard_config(
     url_path: Optional[str] = None,
@@ -1186,7 +1218,7 @@ async def set_dashboard_config(
     """
     return await lovelace.set_dashboard_config(url_path, config, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_ADDITIVE_WRITE_ANNOTATIONS)
 @async_handler("add_card")
 async def add_card(
     url_path: Optional[str] = None,
@@ -1217,7 +1249,7 @@ async def add_card(
     """
     return await lovelace.add_card(url_path, view=view, card=card, position=position, section=section, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS)
 @async_handler("update_card")
 async def update_card(
     url_path: Optional[str] = None,
@@ -1244,7 +1276,7 @@ async def update_card(
     """
     return await lovelace.update_card(url_path, view=view, card_index=card_index, card=card, section=section, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("remove_card")
 async def remove_card(
     url_path: Optional[str] = None,
@@ -1269,7 +1301,7 @@ async def remove_card(
     """
     return await lovelace.remove_card(url_path, view=view, card_index=card_index, section=section, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_ADDITIVE_WRITE_ANNOTATIONS)
 @async_handler("move_card")
 async def move_card(
     url_path: Optional[str] = None,
@@ -1296,7 +1328,7 @@ async def move_card(
     """
     return await lovelace.move_card(url_path, view=view, card_index=card_index, new_index=new_index, section=section, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_view_sections")
 async def list_view_sections(
     url_path: Optional[str] = None,
@@ -1319,7 +1351,7 @@ async def list_view_sections(
     """
     return await lovelace.list_view_sections(url_path, view=view)
 
-@mcp.tool()
+@mcp.tool(annotations=_ADDITIVE_WRITE_ANNOTATIONS)
 @async_handler("add_view")
 async def add_view(
     url_path: Optional[str] = None,
@@ -1341,7 +1373,7 @@ async def add_view(
     """
     return await lovelace.add_view(url_path, view_config=view_config, position=position, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("remove_view")
 async def remove_view(
     url_path: Optional[str] = None,
@@ -1363,7 +1395,7 @@ async def remove_view(
     """
     return await lovelace.remove_view(url_path, view=view, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS)
 @async_handler("update_view")
 async def update_view(
     url_path: Optional[str] = None,
@@ -1387,7 +1419,7 @@ async def update_view(
     """
     return await lovelace.update_view(url_path, view=view, changes=changes, dry_run=dry_run)
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("list_dashboard_backups")
 async def list_dashboard_backups(url_path: Optional[str] = None) -> List[Dict[str, str]]:
     """
@@ -1404,7 +1436,7 @@ async def list_dashboard_backups(url_path: Optional[str] = None) -> List[Dict[st
     """
     return lovelace.list_dashboard_backups(url_path)
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("restore_dashboard")
 async def restore_dashboard(
     url_path: Optional[str] = None,
@@ -1650,7 +1682,7 @@ You'll help the user create optimized dashboards by:
 
 # Documentation endpoint
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("render_template")
 async def render_template(
     template: str, variables: Optional[Dict[str, Any]] = None
@@ -1690,7 +1722,7 @@ async def render_template(
     return await render_template_api(template, variables)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_history")
 async def get_history(
     entity_id: str,
@@ -1843,7 +1875,7 @@ def _flatten_history(
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_history_range")
 async def get_history_range(
     entity_id: str,
@@ -1916,7 +1948,7 @@ def _limit_statistics(result: Any, limit: Optional[int]) -> Any:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_statistics")
 async def get_statistics(
     entity_id: str,
@@ -1965,7 +1997,7 @@ async def get_statistics(
         return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "statistics": []}
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_statistics_range")
 async def get_statistics_range(
     entity_id: str,
@@ -2015,7 +2047,7 @@ async def get_statistics_range(
         return {"entity_id": entity_id, "error": sanitize_for_logging(str(e)), "statistics": []}
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
 @async_handler("get_error_log")
 async def get_error_log(
     level: Optional[str] = None,

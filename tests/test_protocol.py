@@ -948,3 +948,75 @@ async def test_get_statistics_range_passes_explicit_window(monkeypatch):
     assert captured["payload"]["start_time"] == "2026-01-01T00:00:00Z"
     assert captured["payload"]["end_time"] == "2026-02-01T00:00:00Z"
     assert captured["payload"]["period"] == "day"
+
+
+async def test_all_tools_expose_mcp_annotations():
+    """Every registered tool exposes explicit MCP ToolAnnotations hints."""
+    read_only_tools = {
+        "get_version",
+        "get_entity",
+        "list_entities",
+        "get_entities_by_area",
+        "search_entities_tool",
+        "domain_summary_tool",
+        "system_overview",
+        "list_automations",
+        "get_automation_config",
+        "get_script_config",
+        "list_automation_traces",
+        "get_automation_trace",
+        "list_dashboards",
+        "get_dashboard_config",
+        "list_view_sections",
+        "list_dashboard_backups",
+        "render_template",
+        "get_history",
+        "get_history_range",
+        "get_statistics",
+        "get_statistics_range",
+        "get_error_log",
+    }
+    destructive_tools = {
+        "entity_action",
+        "restart_ha",
+        "call_service_tool",
+        "set_dashboard_config",
+        "update_card",
+        "remove_card",
+        "remove_view",
+        "update_view",
+        "restore_dashboard",
+    }
+    non_idempotent_destructive_tools = {
+        "entity_action",
+        "restart_ha",
+        "call_service_tool",
+        "remove_card",
+        "remove_view",
+        "restore_dashboard",
+    }
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.list_tools()
+        assert len(result.tools) == len(EXPECTED_TOOLS)
+        for tool in result.tools:
+            ann = tool.annotations
+            assert ann is not None, f"Tool {tool.name} is missing annotations"
+            assert ann.readOnlyHint is not None, f"Tool {tool.name} missing readOnlyHint"
+            assert ann.destructiveHint is not None, f"Tool {tool.name} missing destructiveHint"
+            assert ann.idempotentHint is not None, f"Tool {tool.name} missing idempotentHint"
+            assert ann.openWorldHint is not None, f"Tool {tool.name} missing openWorldHint"
+            if tool.name in read_only_tools:
+                assert ann.readOnlyHint is True, f"{tool.name} should be readOnlyHint=True"
+                assert ann.destructiveHint is False, f"{tool.name} should be destructiveHint=False"
+            else:
+                assert ann.readOnlyHint is False, f"{tool.name} should be readOnlyHint=False"
+            if tool.name in destructive_tools:
+                assert ann.destructiveHint is True, f"{tool.name} should be destructiveHint=True"
+            if tool.name in non_idempotent_destructive_tools:
+                assert ann.idempotentHint is False, f"{tool.name} should be idempotentHint=False"
+            if tool.name == "call_service_tool":
+                assert ann.openWorldHint is True
+            else:
+                assert ann.openWorldHint is False
