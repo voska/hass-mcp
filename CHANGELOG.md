@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+- MCP annotations now give clients hints about whether each tool is
+  read-only, destructive or idempotent. For example, `get_history` is marked
+  read-only and `restart_ha` is marked destructive.
+  Thanks to @epistemedeus ([#103]).
+
+### Fixed
+- Domain summaries, `list_automations`, `hass://entities` and
+  `hass://entities/domain/{domain}` no longer stop at the first 100 entities.
+  Thanks to @zhaozhan110527-commits ([#104]).
+- Domain summaries now count all attributes when picking the 10 most
+  frequent ones for `common_attributes` ([#104]).
+- `list_automations` no longer returns an empty list when one automation
+  lacks both `friendly_name` and `last_triggered` ([#104]).
+- `get_history_range` and `get_statistics_range` now account for UTC offsets.
+  A query for `12:00+02:00` used to fetch data for 12:00 UTC instead of
+  10:00 UTC ([#104]).
+- `restart_ha` now returns `success: true` when Home Assistant accepts a
+  restart request. It used to report an error, which could lead a client
+  to send the request again ([#105]).
+
 ## [0.8.2] - 2026-12-24
 
 ### Fixed
@@ -244,7 +267,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/voska/hass-mcp/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/voska/hass-mcp/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/voska/hass-mcp/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/voska/hass-mcp/compare/v0.7.0...v0.8.0
@@ -282,3 +306,6 @@ Initial PyPI release.
 [#98]: https://github.com/voska/hass-mcp/pull/98
 [#100]: https://github.com/voska/hass-mcp/pull/100
 [#101]: https://github.com/voska/hass-mcp/pull/101
+[#103]: https://github.com/voska/hass-mcp/pull/103
+[#104]: https://github.com/voska/hass-mcp/pull/104
+[#105]: https://github.com/voska/hass-mcp/pull/105
