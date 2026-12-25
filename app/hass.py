@@ -783,11 +783,6 @@ async def reload_automations() -> Dict[str, Any]:
     return await call_service("automation", "reload", {})
 
 @handle_api_errors
-async def restart_home_assistant() -> Dict[str, Any]:
-    """Restart Home Assistant"""
-    return await call_service("homeassistant", "restart", {})
-
-@handle_api_errors
 async def get_hass_error_log(
     level: Optional[str] = None,
     integration: Optional[str] = None,
