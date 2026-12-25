@@ -984,6 +984,15 @@ async def test_all_tools_expose_mcp_annotations():
         "update_card",
         "remove_card",
         "remove_view",
+        "update_view",
+        "restore_dashboard",
+    }
+    non_idempotent_destructive_tools = {
+        "entity_action",
+        "restart_ha",
+        "call_service_tool",
+        "remove_card",
+        "remove_view",
         "restore_dashboard",
     }
     async with create_connected_server_and_client_session(
@@ -1005,6 +1014,8 @@ async def test_all_tools_expose_mcp_annotations():
                 assert ann.readOnlyHint is False, f"{tool.name} should be readOnlyHint=False"
             if tool.name in destructive_tools:
                 assert ann.destructiveHint is True, f"{tool.name} should be destructiveHint=True"
+            if tool.name in non_idempotent_destructive_tools:
+                assert ann.idempotentHint is False, f"{tool.name} should be idempotentHint=False"
             if tool.name == "call_service_tool":
                 assert ann.openWorldHint is True
             else:

@@ -61,12 +61,6 @@ _ADDITIVE_WRITE_ANNOTATIONS = types.ToolAnnotations(
     idempotentHint=False,
     openWorldHint=False,
 )
-_IDEMPOTENT_WRITE_ANNOTATIONS = types.ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=False,
-    idempotentHint=True,
-    openWorldHint=False,
-)
 _DESTRUCTIVE_ANNOTATIONS = types.ToolAnnotations(
     readOnlyHint=False,
     destructiveHint=True,
@@ -1401,7 +1395,7 @@ async def remove_view(
     """
     return await lovelace.remove_view(url_path, view=view, dry_run=dry_run)
 
-@mcp.tool(annotations=_IDEMPOTENT_WRITE_ANNOTATIONS)
+@mcp.tool(annotations=_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS)
 @async_handler("update_view")
 async def update_view(
     url_path: Optional[str] = None,
@@ -1442,7 +1436,7 @@ async def list_dashboard_backups(url_path: Optional[str] = None) -> List[Dict[st
     """
     return lovelace.list_dashboard_backups(url_path)
 
-@mcp.tool(annotations=_DESTRUCTIVE_IDEMPOTENT_ANNOTATIONS)
+@mcp.tool(annotations=_DESTRUCTIVE_ANNOTATIONS)
 @async_handler("restore_dashboard")
 async def restore_dashboard(
     url_path: Optional[str] = None,
