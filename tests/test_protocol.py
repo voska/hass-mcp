@@ -623,6 +623,25 @@ async def test_get_error_log_filter_by_lines_returns_tail():
         assert "light.kitchen unavailable" in payload["log_text"]
 
 
+@pytest.mark.parametrize("lines", [0, -5])
+@respx.mock
+async def test_get_error_log_non_positive_lines_rejected(lines):
+    """lines<=0 must not silently return the whole log."""
+    import json
+    _mock_hassio_log()
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool(
+            "get_error_log", arguments={"lines": lines}
+        )
+        assert not result.isError
+        payload = json.loads(result.content[0].text)
+        assert payload["error"] == "lines must be positive"
+        assert payload["log_text"] == ""
+        assert payload["total_lines"] == 0
+
+
 @respx.mock
 async def test_get_error_log_filters_combine_and_stats_match_filtered():
     """Combined filters AND together; stats are computed over filtered text."""

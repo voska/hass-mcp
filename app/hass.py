@@ -816,6 +816,19 @@ async def get_hass_error_log(
         - filters_applied: Echo of which filters were active
         - error: Set only on retrieval failure
     """
+    if lines is not None and lines <= 0:
+        # lines=0/-N used to be ignored, returning the whole log -- the
+        # opposite of the bound the caller asked for.
+        return {
+            "error": "lines must be positive",
+            "log_text": "",
+            "error_count": 0,
+            "warning_count": 0,
+            "integration_mentions": {},
+            "total_lines": 0,
+            "filters_applied": {"lines": lines},
+        }
+
     import re
 
     ansi_pattern = re.compile(r'\x1b\[[0-9;]*m')

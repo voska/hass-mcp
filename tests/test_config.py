@@ -96,6 +96,7 @@ class TestValidateConfig:
         "http://localhost:8123",
         "https://homeassistant.example.internal:8123",
         "http://192.168.1.10:8123",
+        "http://homeassistant.local:8123/ha-prefix",
     ])
     def test_accepts_valid_url_and_token(self, url):
         import app.config as config
@@ -111,6 +112,10 @@ class TestValidateConfig:
         "http://bad host:8123",
         "http://[invalid-host]:8123",
         "http://homeassistant.local:notaport",
+        "https://user:secret@homeassistant.local:8123",
+        "https://user@homeassistant.local:8123",
+        "http://homeassistant.local:8123?token=abc",
+        "http://homeassistant.local:8123#fragment",
     ])
     def test_rejects_invalid_url(self, url):
         import app.config as config
