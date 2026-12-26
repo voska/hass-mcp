@@ -49,7 +49,19 @@ def validate_config() -> None:
     """Fail fast on a malformed HA_URL or HA_TOKEN, before any request is made."""
     try:
         parsed = urlparse(HA_URL)
-        valid_url = parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
+        # Reject userinfo/query/fragment: every request appends "/api/..."
+        # to HA_URL, so a query or fragment breaks the endpoint, and a
+        # password in userinfo would be echoed by connection-error
+        # messages (only HA_TOKEN is masked) into logs and tool results.
+        valid_url = (
+            parsed.scheme in ("http", "https")
+            and parsed.hostname
+            and parsed.port != 0
+            and parsed.username is None
+            and parsed.password is None
+            and "?" not in HA_URL
+            and "#" not in HA_URL
+        )
     except ValueError:  # .hostname/.port raise on malformed input, quoting part of HA_URL
         valid_url = False
     if not valid_url or any(c.isspace() for c in HA_URL):
