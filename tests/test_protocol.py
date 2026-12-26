@@ -396,6 +396,26 @@ async def test_get_entities_by_area_filters_correctly():
 
 
 @respx.mock
+async def test_get_entities_by_area_reports_ha_errors():
+    """An HA failure must reach the caller instead of crashing the tool."""
+    import json
+
+    respx.get("http://localhost:8123/api/states").mock(
+        return_value=httpx.Response(401)
+    )
+
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("get_entities_by_area", {"area": "Kitchen"})
+        assert not result.isError
+        payload = json.loads(result.content[0].text)
+        assert payload["error"] == "HTTP error: 401 - Unauthorized"
+        assert payload["count"] == 0
+        assert payload["entities"] == []
+
+
+@respx.mock
 async def test_area_cache_handles_template_failure_gracefully():
     """If /api/template fails, area lookups return None but the tool still
     succeeds — area is a best-effort enrichment, not a hard requirement."""
