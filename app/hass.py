@@ -819,6 +819,13 @@ async def get_hass_error_log(
         - filters_applied: Echo of which filters were active
         - error: Set only on retrieval failure
     """
+    filters_applied = {
+        k: v for k, v in {
+            "level": level, "integration": integration,
+            "search_term": search_term, "lines": lines,
+        }.items() if v is not None
+    }
+
     if lines is not None and lines <= 0:
         # lines=0/-N used to be ignored, returning the whole log -- the
         # opposite of the bound the caller asked for.
@@ -829,7 +836,7 @@ async def get_hass_error_log(
             "warning_count": 0,
             "integration_mentions": {},
             "total_lines": 0,
-            "filters_applied": {"lines": lines},
+            "filters_applied": filters_applied,
         }
 
     import re
@@ -871,13 +878,6 @@ async def get_hass_error_log(
             if name.startswith('homeassistant.components.'):
                 name = name.split('.')[-1]
             integration_mentions[name] = integration_mentions.get(name, 0) + 1
-
-        filters_applied = {
-            k: v for k, v in {
-                "level": level, "integration": integration,
-                "search_term": search_term, "lines": lines,
-            }.items() if v is not None
-        }
 
         return {
             "log_text": filtered,

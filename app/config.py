@@ -57,8 +57,7 @@ def validate_config() -> None:
             parsed.scheme in ("http", "https")
             and parsed.hostname
             and parsed.port != 0
-            and parsed.username is None
-            and parsed.password is None
+            and "@" not in HA_URL
             and "?" not in HA_URL
             and "#" not in HA_URL
         )
@@ -67,6 +66,7 @@ def validate_config() -> None:
     if not valid_url or any(c.isspace() for c in HA_URL):
         raise ValueError(
             "HA_URL must be an http:// or https:// URL with a hostname and no spaces, "
+            "username, password, query, fragment or '@', "
             "e.g. http://homeassistant.local:8123"
         )
     if not HA_TOKEN:
