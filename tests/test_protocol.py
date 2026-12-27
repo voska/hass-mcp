@@ -415,6 +415,26 @@ async def test_get_entities_by_area_reports_ha_errors():
         assert payload["entities"] == []
 
 
+@pytest.mark.parametrize("failure, message", [
+    ({"return_value": httpx.Response(401)}, "HTTP error: 401 - Unauthorized"),
+    (
+        {"side_effect": httpx.ConnectError("refused")},
+        "Connection error: Cannot connect to Home Assistant at http://localhost:8123",
+    ),
+])
+@respx.mock
+async def test_list_entities_reports_ha_errors(failure, message):
+    """An HA failure must reach the caller in full, not inside a validation error."""
+    respx.get("http://localhost:8123/api/states").mock(**failure)
+
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("list_entities", {})
+        assert result.isError
+        assert result.content[0].text == f"Error executing tool list_entities: {message}"
+
+
 @respx.mock
 async def test_area_cache_handles_template_failure_gracefully():
     """If /api/template fails, area lookups return None but the tool still
@@ -653,13 +673,14 @@ async def test_get_error_log_non_positive_lines_rejected(lines):
         mcp._mcp_server, raise_exceptions=True
     ) as client:
         result = await client.call_tool(
-            "get_error_log", arguments={"lines": lines}
+            "get_error_log", arguments={"level": "ERROR", "lines": lines}
         )
         assert not result.isError
         payload = json.loads(result.content[0].text)
         assert payload["error"] == "lines must be positive"
         assert payload["log_text"] == ""
         assert payload["total_lines"] == 0
+        assert payload["filters_applied"] == {"level": "ERROR", "lines": lines}
 
 
 @respx.mock
