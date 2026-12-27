@@ -299,8 +299,11 @@ async def get_entities(
     for entity in entities:
         entity["area"] = areas.get(entity["entity_id"])
 
-    # Filter by domain if specified
+    # Filter by domain if specified. HA domains are always lowercase;
+    # normalize like call_service/get_entity_state do, so "Light" or
+    # " LIGHT " does not silently match nothing.
     if domain:
+        domain = domain.strip().lower()
         entities = [entity for entity in entities if entity["entity_id"].startswith(f"{domain}.")]
     
     # Search if query is provided
@@ -936,6 +939,13 @@ async def get_entity_history(
     Returns:
         A list of state change objects, or an error dictionary.
     """
+    if hours <= 0:
+        # A non-positive window starts at/after it ends; HA would just
+        # return nothing, which reads as "no state changes" instead of
+        # the caller error it is. The range variant rejects this too.
+        # Return the documented error dict directly: raising here would be
+        # rewrapped by handle_api_errors as "Unexpected error: ...".
+        return {"error": "hours must be positive"}
     end_time = datetime.now(timezone.utc)
     return await _fetch_history(entity_id, end_time - timedelta(hours=hours), end_time, attributes)
 
@@ -1086,6 +1096,8 @@ async def get_entity_statistics(
     Returns:
         Same shape as `get_entity_statistics_range`.
     """
+    if hours <= 0:
+        raise ValueError("hours must be positive")
     end_dt = datetime.now(timezone.utc)
     start_dt = end_dt - timedelta(hours=hours)
     return await get_entity_statistics_range(entity_id, start_dt, end_dt, period)

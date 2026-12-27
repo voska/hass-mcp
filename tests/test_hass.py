@@ -472,3 +472,49 @@ class TestCompletenessAndTimezone:
             with patch("app.hass.get_all_areas", new=AsyncMock(return_value={})):
                 text = await get_all_entities_resource()
         assert "Total entities: 150" in text
+
+
+class TestDomainAndHoursValidation:
+    """Regression tests: domain filters are case-insensitive like every
+    other domain argument, and non-positive history/statistics windows
+    are rejected instead of querying an empty future window."""
+
+    def _states_client(self, states):
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = states
+        mock_client = MagicMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        return mock_client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("domain", ["light", "Light", " LIGHT "])
+    async def test_get_entities_domain_filter_is_case_insensitive(self, domain):
+        states = [
+            {"entity_id": "light.living_room", "state": "on", "attributes": {}},
+            {"entity_id": "switch.kitchen", "state": "off", "attributes": {}},
+        ]
+        with patch("app.hass.get_client", return_value=self._states_client(states)):
+            with patch("app.hass.get_all_areas", new=AsyncMock(return_value={})):
+                entities = await get_entities(domain=domain)
+        assert [e["entity_id"] for e in entities] == ["light.living_room"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("hours", [0, -24])
+    async def test_get_entity_history_rejects_non_positive_hours(self, hours):
+        from app.hass import get_entity_history
+
+        with patch(
+            "app.hass.get_client",
+            side_effect=AssertionError("Unexpected HA request"),
+        ):
+            result = await get_entity_history("light.living_room", hours)
+        assert result == {"error": "hours must be positive"}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("hours", [0, -1])
+    async def test_get_entity_statistics_rejects_non_positive_hours(self, hours):
+        from app.hass import get_entity_statistics
+
+        with pytest.raises(ValueError, match="hours must be positive"):
+            await get_entity_statistics("sensor.power", hours=hours)
