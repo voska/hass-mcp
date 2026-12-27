@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The server now refuses to start when `HA_URL` contains a username,
+  password, query or fragment.
+  Thanks to @zhaozhan110527-commits ([#107]).
+- The server also refuses to start when `HA_URL` contains `@` anywhere,
+  including in a path prefix. The startup error now lists what `HA_URL`
+  can't contain ([#110]).
+
+### Fixed
+- `get_error_log` now returns an error when `lines` is zero or negative.
+  It used to ignore the value and return the whole log.
+  Thanks to @zhaozhan110527-commits ([#107]).
+- `get_entities_by_area` now returns Home Assistant's error message when
+  a request fails. It used to fail with
+  `'str' object has no attribute 'get'`. Thanks to @hunar2006 ([#108]).
+- The `domain` filter in `list_entities`, `get_entities_by_area` and
+  `domain_summary_tool` now ignores case and surrounding spaces. A filter
+  such as `Light` used to match nothing.
+  Thanks to @zhaozhan110527-commits ([#109]).
+- `get_history` and `get_statistics` now return an error when `hours` is
+  zero or negative. Thanks to @zhaozhan110527-commits ([#109]).
+- `list_entities` now fails with Home Assistant's own error message when a
+  request fails. The message used to be buried in a validation error
+  ([#110]).
+- When `get_error_log` rejects `lines`, `filters_applied` now lists every
+  filter that was passed ([#110]).
+
 ## [0.9.0] - 2026-12-25
 
 ### Added
@@ -309,3 +336,7 @@ Initial PyPI release.
 [#103]: https://github.com/voska/hass-mcp/pull/103
 [#104]: https://github.com/voska/hass-mcp/pull/104
 [#105]: https://github.com/voska/hass-mcp/pull/105
+[#107]: https://github.com/voska/hass-mcp/pull/107
+[#108]: https://github.com/voska/hass-mcp/pull/108
+[#109]: https://github.com/voska/hass-mcp/pull/109
+[#110]: https://github.com/voska/hass-mcp/pull/110

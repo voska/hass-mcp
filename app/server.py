@@ -333,13 +333,16 @@ async def list_entities(
         logger.info("Converting '*' search query to None (retrieving all entities)")
     
     # Use the updated get_entities function with field filtering
-    return await get_entities(
+    entities = await get_entities(
         domain=domain, 
         search_query=search_query, 
         limit=limit,
         fields=fields,
         lean=not detailed  # Use lean format unless detailed is requested
     )
+    if isinstance(entities, dict) and "error" in entities:
+        raise ToolError(entities["error"])
+    return entities
 
 @mcp.resource("hass://entities")
 @async_handler("get_all_entities_resource")

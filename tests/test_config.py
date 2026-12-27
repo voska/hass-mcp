@@ -116,6 +116,7 @@ class TestValidateConfig:
         "https://user@homeassistant.local:8123",
         "http://homeassistant.local:8123?token=abc",
         "http://homeassistant.local:8123#fragment",
+        "http://homeassistant.local:8123/a@b",
     ])
     def test_rejects_invalid_url(self, url):
         import app.config as config
@@ -139,6 +140,7 @@ class TestValidateConfig:
         ("eyJhbGciOiJIUzI1NiJ9.misplaced-token", "misplaced-token"),
         ("http://[invalid-host]:8123", "invalid-host"),
         ("http://homeassistant.local:notaport", "notaport"),
+        ("http://homeassistant.local:8123/a@b", "a@b"),
     ])
     def test_url_error_does_not_echo_the_value(self, url, secret):
         result = subprocess.run(
@@ -150,6 +152,7 @@ class TestValidateConfig:
         )
         assert result.returncode == 1
         assert "HA_URL must be an http:// or https:// URL" in result.stderr
+        assert "no spaces, username, password, query, fragment or '@'" in result.stderr
         assert "e.g. http://homeassistant.local:8123" in result.stderr
         assert secret not in result.stderr
 
