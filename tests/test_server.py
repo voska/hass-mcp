@@ -508,3 +508,35 @@ class TestMCPServer:
         with patch("app.lovelace.list_dashboards", new=AsyncMock(return_value=sentinel)):
             result = await list_dashboards()
             assert result == sentinel
+
+
+class TestHoursValidation:
+    """Tool-layer coverage: the app.hass hours check surfaces as a clean
+    error result, with no HA call."""
+
+    @pytest.mark.parametrize("hours", [0, -24])
+    async def test_get_history_rejects_non_positive_hours(self, hours):
+        from app.server import get_history
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")):
+            result = await get_history("light.living_room", hours=hours)
+
+        assert result == {
+            "entity_id": "light.living_room",
+            "error": "hours must be positive",
+            "states": [],
+            "count": 0,
+        }
+
+    @pytest.mark.parametrize("hours", [0, -1])
+    async def test_get_statistics_rejects_non_positive_hours(self, hours):
+        from app.server import get_statistics
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")):
+            result = await get_statistics("sensor.power", hours=hours)
+
+        assert result == {
+            "entity_id": "sensor.power",
+            "error": "hours must be positive",
+            "statistics": [],
+        }
