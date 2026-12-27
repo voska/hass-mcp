@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Changed
 - The server now refuses to start when `HA_URL` contains a username,
   password, query or fragment.
@@ -26,8 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `domain_summary_tool` now ignores case and surrounding spaces. A filter
   such as `Light` used to match nothing.
   Thanks to @zhaozhan110527-commits ([#109]).
-- `get_history` and `get_statistics` now return an error when `hours` is
-  zero or negative. Thanks to @zhaozhan110527-commits ([#109]).
+- `get_history` now returns an error when `hours` is zero or negative.
+  It used to report no state changes. `get_statistics` already failed for
+  those values and now says why.
+  Thanks to @zhaozhan110527-commits ([#109]).
 - `list_entities` now fails with Home Assistant's own error message when a
   request fails. The message used to be buried in a validation error
   ([#110]).
@@ -294,7 +298,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/voska/hass-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/voska/hass-mcp/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/voska/hass-mcp/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/voska/hass-mcp/compare/v0.8.0...v0.8.1
