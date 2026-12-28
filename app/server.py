@@ -138,7 +138,10 @@ async def get_entity(entity_id: str, fields: Optional[List[str]] = None, detaile
 @async_handler("entity_action")
 async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, Any]] = None) -> dict:
     """
-    Perform an action on a Home Assistant entity (on, off, toggle)
+    Perform an action on a Home Assistant entity (on, off, toggle).
+
+    This tool rejects toggle for covers. Use call_service_tool with
+    cover.open_cover or cover.close_cover instead.
     
     Args:
         entity_id: The entity ID to control (e.g. 'light.living_room')
@@ -155,7 +158,6 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
     
     Domain-Specific Parameters:
         - Lights: brightness (0-255), color_temp, rgb_color, transition, effect
-        - Covers: position (0-100), tilt_position
         - Climate: temperature, target_temp_high, target_temp_low, hvac_mode
         - Media players: source, volume_level (0-1)
     """
@@ -172,6 +174,10 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
     entity_id = entity_id.strip().lower()
     # Extract the domain from the entity_id
     domain = entity_id.split(".")[0]
+    if domain == "cover" and action == "toggle":
+        return {
+            "error": "Cannot toggle a cover. Use call_service_tool with cover.open_cover or cover.close_cover."
+        }
 
     # Prepare service data. The explicit entity_id wins: a params entry
     # must not silently retarget the action at a different entity.
