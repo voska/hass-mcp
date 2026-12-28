@@ -52,6 +52,29 @@ class TestMCPServer:
 
         get_client.assert_not_called()
         assert result == [{"error": "Invalid Home Assistant domain"}]
+
+    @pytest.mark.parametrize(("entity_id", "action"), [
+        ("cover.garage", "toggle"),
+        (" Cover.garage ", " TOGGLE "),
+    ])
+    async def test_entity_action_rejects_cover_toggle(self, entity_id, action):
+        from app.server import entity_action
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")) as get_client:
+            result = await entity_action(entity_id, action)
+
+        get_client.assert_not_called()
+        assert "call_service_tool" in result["error"]
+        assert "cover.open_cover" in result["error"]
+        assert "cover.close_cover" in result["error"]
+
+    async def test_entity_action_toggles_light(self):
+        from app.server import entity_action
+
+        with patch("app.server.call_service", new=AsyncMock(return_value=[])) as call_service:
+            await entity_action("light.kitchen", "toggle")
+
+        call_service.assert_awaited_once_with("light", "toggle", {"entity_id": "light.kitchen"})
     
     def test_server_version(self):
         """Test that the server has a version attribute."""
