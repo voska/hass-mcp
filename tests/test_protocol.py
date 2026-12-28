@@ -415,6 +415,7 @@ async def test_get_entities_by_area_reports_ha_errors():
         assert payload["entities"] == []
 
 
+@pytest.mark.parametrize("tool", ["list_entities", "list_automations"])
 @pytest.mark.parametrize("failure, message", [
     ({"return_value": httpx.Response(401)}, "HTTP error: 401 - Unauthorized"),
     (
@@ -423,16 +424,16 @@ async def test_get_entities_by_area_reports_ha_errors():
     ),
 ])
 @respx.mock
-async def test_list_entities_reports_ha_errors(failure, message):
+async def test_list_tools_report_ha_errors(tool, failure, message):
     """An HA failure must reach the caller in full, not inside a validation error."""
     respx.get("http://localhost:8123/api/states").mock(**failure)
 
     async with create_connected_server_and_client_session(
         mcp._mcp_server, raise_exceptions=True
     ) as client:
-        result = await client.call_tool("list_entities", {})
+        result = await client.call_tool(tool, {})
         assert result.isError
-        assert result.content[0].text == f"Error executing tool list_entities: {message}"
+        assert result.content[0].text == f"Error executing tool {tool}: {message}"
 
 
 @respx.mock

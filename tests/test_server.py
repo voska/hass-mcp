@@ -145,55 +145,44 @@ class TestMCPServer:
             assert hasattr(app.server, resource_name)
             assert callable(getattr(app.server, resource_name))
             
-    @pytest.mark.asyncio
-    async def test_list_automations_error_handling(self):
-        """Test that list_automations handles errors properly."""
+    @pytest.mark.parametrize("response", [
+        {"error": "HTTP error: 404 - Not Found"},
+        [{"error": "HTTP error: 404 - Not Found"}],
+    ])
+    async def test_list_automations_error_handling(self, response):
+        from mcp.server.fastmcp.exceptions import ToolError
         from app.server import list_automations
-        
-        # Mock the get_automations function with different scenarios
-        with patch("app.server.get_automations") as mock_get_automations:
-            # Case 1: Test with 404 error response format (list with single dict with error key)
-            mock_get_automations.return_value = [{"error": "HTTP error: 404 - Not Found"}]
-            
-            # Should return an empty list
-            result = await list_automations()
-            assert isinstance(result, list)
-            assert len(result) == 0
-            
-            # Case 2: Test with dict error response
-            mock_get_automations.return_value = {"error": "HTTP error: 404 - Not Found"}
-            
-            # Should return an empty list
-            result = await list_automations()
-            assert isinstance(result, list)
-            assert len(result) == 0
-            
-            # Case 3: Test with unexpected error
-            mock_get_automations.side_effect = Exception("Unexpected error")
-            
-            # Should return an empty list and log the error
-            result = await list_automations()
-            assert isinstance(result, list)
-            assert len(result) == 0
-            
-            # Case 4: Test with successful response
-            mock_automations = [
-                {
-                    "id": "morning_lights",
-                    "entity_id": "automation.morning_lights",
-                    "state": "on",
-                    "alias": "Turn on lights in the morning"
-                }
-            ]
-            mock_get_automations.side_effect = None
-            mock_get_automations.return_value = mock_automations
-            
-            # Should return the automations list
-            result = await list_automations()
-            assert isinstance(result, list)
-            assert len(result) == 1
-            assert result[0]["id"] == "morning_lights"
-            
+
+        with patch("app.server.get_automations", return_value=response):
+            with pytest.raises(ToolError) as exc:
+                await list_automations()
+        assert str(exc.value) == "HTTP error: 404 - Not Found"
+
+    async def test_list_automations_redacts_unexpected_error(self):
+        from mcp.server.fastmcp.exceptions import ToolError
+        from app.server import list_automations
+
+        error = RuntimeError("Unexpected error: mock_token_for_tests")
+        with patch("app.server.get_automations", side_effect=error):
+            with pytest.raises(ToolError) as exc:
+                await list_automations()
+        assert str(exc.value) == "Unexpected error: ***"
+
+    @pytest.mark.parametrize("automations", [
+        [],
+        [{
+            "id": "morning_lights",
+            "entity_id": "automation.morning_lights",
+            "state": "on",
+            "alias": "Turn on lights in the morning",
+        }],
+    ])
+    async def test_list_automations_success(self, automations):
+        from app.server import list_automations
+
+        with patch("app.server.get_automations", return_value=automations):
+            assert await list_automations() == automations
+
     def test_tools_have_proper_docstrings(self):
         """Test that tool functions have proper docstrings"""
         # Import the server module directly
