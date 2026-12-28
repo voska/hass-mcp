@@ -993,23 +993,14 @@ async def list_automations() -> List[Dict[str, Any]]:
     """
     logger.info("Getting all automations")
     try:
-        # Get automations will now return data from states API, which is more reliable
         automations = await get_automations()
-        
-        # Handle error responses that might still occur
-        if isinstance(automations, dict) and "error" in automations:
-            logger.warning(f"Error getting automations: {automations['error']}")
-            return []
-            
-        # Handle case where response is a list with error
-        if isinstance(automations, list) and len(automations) == 1 and isinstance(automations[0], dict) and "error" in automations[0]:
-            logger.warning(f"Error getting automations: {automations[0]['error']}")
-            return []
-            
-        return automations
-    except Exception as e:
-        logger.error(f"Error in list_automations: {sanitize_for_logging(str(e))}")
-        return []
+    except Exception as exc:
+        raise ToolError(sanitize_for_logging(str(exc))) from None
+
+    match automations:
+        case {"error": message} | [{"error": message}]:
+            raise ToolError(message)
+    return automations
 
 
 @mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
