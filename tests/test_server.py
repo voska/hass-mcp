@@ -540,3 +540,21 @@ class TestHoursValidation:
             "error": "hours must be positive",
             "statistics": [],
         }
+
+    @pytest.mark.asyncio
+    async def test_entity_action_normalizes_and_keeps_explicit_entity(self):
+        from app.server import entity_action
+
+        with patch(
+            "app.server.call_service", new=AsyncMock(return_value=[])
+        ) as call_service:
+            await entity_action(
+                " Light.Kitchen ",
+                "ON",
+                {"entity_id": "lock.front_door", "brightness": 10},
+            )
+        call_service.assert_awaited_once_with(
+            "light",
+            "turn_on",
+            {"entity_id": "light.kitchen", "brightness": 10},
+        )

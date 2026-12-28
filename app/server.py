@@ -159,17 +159,23 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
         - Climate: temperature, target_temp_high, target_temp_low, hvac_mode
         - Media players: source, volume_level (0-1)
     """
+    # HA entity IDs and service names are lowercase; normalize like
+    # get_entity_state/call_service do instead of rejecting "ON" or
+    # sending a mixed-case entity_id HA will not match.
+    action = action.strip().lower()
     if action not in ["on", "off", "toggle"]:
         return {"error": f"Invalid action: {action}. Valid actions are 'on', 'off', 'toggle'"}
-    
+
     # Map action to service name
     service = action if action == "toggle" else f"turn_{action}"
-    
+
+    entity_id = entity_id.strip().lower()
     # Extract the domain from the entity_id
     domain = entity_id.split(".")[0]
-    
-    # Prepare service data
-    data = {"entity_id": entity_id, **(params or {})}
+
+    # Prepare service data. The explicit entity_id wins: a params entry
+    # must not silently retarget the action at a different entity.
+    data = {**(params or {}), "entity_id": entity_id}
     
     logger.info(f"Performing action '{action}' on entity: {entity_id} with params: {params}")
     return await call_service(domain, service, data)
