@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
+### Changed
+- `entity_action` now refuses to toggle a cover, such as a garage door.
+  Toggling a closed door opens it, even if the caller meant to close it.
+  Use `call_service_tool` with `cover.open_cover` or `cover.close_cover`
+  ([#114]).
+
+### Fixed
+- `entity_action` now always uses the explicit `entity_id`. An `entity_id`
+  inside `params` used to override it. The tool also accepts capitals in
+  `action` and spaces around `action` and `entity_id`.
+  Thanks to @zhaozhan110527-commits ([#112]).
+- `list_automations` now reports Home Assistant's error message when a
+  request fails. It used to return an empty list ([#115]).
+
 ## [0.10.0] - 2026-12-27
 
 ### Changed
@@ -298,7 +314,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/voska/hass-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/voska/hass-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/voska/hass-mcp/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/voska/hass-mcp/compare/v0.8.1...v0.8.2
@@ -345,3 +362,6 @@ Initial PyPI release.
 [#108]: https://github.com/voska/hass-mcp/pull/108
 [#109]: https://github.com/voska/hass-mcp/pull/109
 [#110]: https://github.com/voska/hass-mcp/pull/110
+[#112]: https://github.com/voska/hass-mcp/pull/112
+[#114]: https://github.com/voska/hass-mcp/pull/114
+[#115]: https://github.com/voska/hass-mcp/pull/115

@@ -161,9 +161,7 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
         - Climate: temperature, target_temp_high, target_temp_low, hvac_mode
         - Media players: source, volume_level (0-1)
     """
-    # HA entity IDs and service names are lowercase; normalize like
-    # get_entity_state/call_service do instead of rejecting "ON" or
-    # sending a mixed-case entity_id HA will not match.
+    # Normalize case and whitespace so inputs like "ON" and " Light.Kitchen " are accepted.
     action = action.strip().lower()
     if action not in ["on", "off", "toggle"]:
         return {"error": f"Invalid action: {action}. Valid actions are 'on', 'off', 'toggle'"}
@@ -993,23 +991,14 @@ async def list_automations() -> List[Dict[str, Any]]:
     """
     logger.info("Getting all automations")
     try:
-        # Get automations will now return data from states API, which is more reliable
         automations = await get_automations()
-        
-        # Handle error responses that might still occur
-        if isinstance(automations, dict) and "error" in automations:
-            logger.warning(f"Error getting automations: {automations['error']}")
-            return []
-            
-        # Handle case where response is a list with error
-        if isinstance(automations, list) and len(automations) == 1 and isinstance(automations[0], dict) and "error" in automations[0]:
-            logger.warning(f"Error getting automations: {automations[0]['error']}")
-            return []
-            
-        return automations
-    except Exception as e:
-        logger.error(f"Error in list_automations: {sanitize_for_logging(str(e))}")
-        return []
+    except Exception as exc:
+        raise ToolError(sanitize_for_logging(str(exc))) from None
+
+    match automations:
+        case {"error": message} | [{"error": message}]:
+            raise ToolError(message)
+    return automations
 
 
 @mcp.tool(annotations=_READ_ONLY_ANNOTATIONS)
