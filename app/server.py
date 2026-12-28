@@ -161,9 +161,7 @@ async def entity_action(entity_id: str, action: str, params: Optional[Dict[str, 
         - Climate: temperature, target_temp_high, target_temp_low, hvac_mode
         - Media players: source, volume_level (0-1)
     """
-    # HA entity IDs and service names are lowercase; normalize like
-    # get_entity_state/call_service do instead of rejecting "ON" or
-    # sending a mixed-case entity_id HA will not match.
+    # Normalize case and whitespace so inputs like "ON" and " Light.Kitchen " are accepted.
     action = action.strip().lower()
     if action not in ["on", "off", "toggle"]:
         return {"error": f"Invalid action: {action}. Valid actions are 'on', 'off', 'toggle'"}
