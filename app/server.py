@@ -1120,9 +1120,10 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
     """
     Call any Home Assistant service (low-level API access).
 
-    One exception: toggling a cover is refused, as in entity_action, so a
-    garage door call always says whether it opens or closes. Use
-    cover.open_cover or cover.close_cover instead.
+    One exception: cover.toggle is refused, and so is homeassistant.toggle
+    when entity_id names a cover. Use cover.open_cover or
+    cover.close_cover instead. Covers reached through a group, area,
+    device, floor or label are not checked.
     
     Args:
         domain: The domain of the service (e.g., 'light', 'switch', 'automation')
@@ -1147,7 +1148,7 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
     if isinstance(domain, str) and isinstance(service, str) and service.strip().lower() == "toggle":
         entity_ids = (data or {}).get("entity_id") if isinstance(data, dict) else None
         if isinstance(entity_ids, str):
-            entity_ids = [entity_ids]
+            entity_ids = entity_ids.split(",")
         targets_cover = isinstance(entity_ids, list) and any(
             isinstance(e, str) and e.strip().lower().startswith("cover.") for e in entity_ids
         )

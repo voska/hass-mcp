@@ -73,6 +73,7 @@ class TestMCPServer:
         (" Cover ", " TOGGLE ", {"entity_id": "cover.garage"}),
         ("homeassistant", "toggle", {"entity_id": "cover.garage"}),
         ("homeassistant", "toggle", {"entity_id": ["light.kitchen", "Cover.Garage"]}),
+        ("homeassistant", "toggle", {"entity_id": "light.kitchen, cover.garage"}),
     ])
     async def test_call_service_tool_rejects_cover_toggle(self, domain, service, data):
         from app.server import call_service_tool
@@ -91,6 +92,7 @@ class TestMCPServer:
         ("cover", "close_cover", {"entity_id": "cover.garage"}),
         ("light", "toggle", {"entity_id": "light.kitchen"}),
         ("homeassistant", "toggle", {"entity_id": "light.kitchen"}),
+        ("homeassistant", "toggle", {"entity_id": "light.kitchen, light.hall"}),
     ])
     async def test_call_service_tool_allows_directional_and_other_toggles(self, domain, service, data):
         from app.server import call_service_tool
