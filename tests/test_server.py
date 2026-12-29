@@ -68,6 +68,39 @@ class TestMCPServer:
         assert "cover.open_cover" in result["error"]
         assert "cover.close_cover" in result["error"]
 
+    @pytest.mark.parametrize(("domain", "service", "data"), [
+        ("cover", "toggle", {"entity_id": "cover.garage"}),
+        (" Cover ", " TOGGLE ", {"entity_id": "cover.garage"}),
+        ("homeassistant", "toggle", {"entity_id": "cover.garage"}),
+        ("homeassistant", "toggle", {"entity_id": ["light.kitchen", "Cover.Garage"]}),
+    ])
+    async def test_call_service_tool_rejects_cover_toggle(self, domain, service, data):
+        from app.server import call_service_tool
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")) as get_client:
+            result = await call_service_tool(domain, service, data)
+
+        get_client.assert_not_called()
+        assert result["success"] is False
+        assert "cover.open_cover" in result["error"]
+        assert "cover.close_cover" in result["error"]
+        assert result["affected_entities"] == [{"error": result["error"]}]
+
+    @pytest.mark.parametrize(("domain", "service", "data"), [
+        ("cover", "open_cover", {"entity_id": "cover.garage"}),
+        ("cover", "close_cover", {"entity_id": "cover.garage"}),
+        ("light", "toggle", {"entity_id": "light.kitchen"}),
+        ("homeassistant", "toggle", {"entity_id": "light.kitchen"}),
+    ])
+    async def test_call_service_tool_allows_directional_and_other_toggles(self, domain, service, data):
+        from app.server import call_service_tool
+
+        with patch("app.server.call_service", new=AsyncMock(return_value=[])) as call_service:
+            result = await call_service_tool(domain, service, data)
+
+        call_service.assert_awaited_once_with(domain, service, data)
+        assert result["success"] is True
+
     async def test_entity_action_toggles_light(self):
         from app.server import entity_action
 
