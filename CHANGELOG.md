@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `call_service_tool` now also refuses to toggle a cover (`cover.toggle`,
+  or `homeassistant.toggle` when `entity_id` names a cover). Use
+  `cover.open_cover` or `cover.close_cover` so the call says which way
+  the door moves. Covers reached through a group, area, device, floor or
+  label are not checked ([#113]).
+
 ## [0.11.0] - 2026-12-28
 
 ### Changed

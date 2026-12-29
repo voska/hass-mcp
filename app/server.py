@@ -1118,7 +1118,12 @@ async def restart_ha() -> Dict[str, Any]:
 @async_handler("call_service")
 async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
-    Call any Home Assistant service (low-level API access)
+    Call any Home Assistant service (low-level API access).
+
+    One exception: cover.toggle is refused, and so is homeassistant.toggle
+    when entity_id names a cover. Use cover.open_cover or
+    cover.close_cover instead. Covers reached through a group, area,
+    device, floor or label are not checked.
     
     Args:
         domain: The domain of the service (e.g., 'light', 'switch', 'automation')
@@ -1136,6 +1141,31 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
         domain='fan', service='set_percentage', data={'entity_id': 'fan.x', 'percentage': 50}
 
     """
+    # A cover toggle never says whether the door opens or closes, which is
+    # why entity_action refuses it (#113); the generic tool must not be the
+    # way around that. homeassistant.toggle with a cover entity is the same
+    # call under another domain.
+    if isinstance(domain, str) and isinstance(service, str) and service.strip().lower() == "toggle":
+        entity_ids = (data or {}).get("entity_id") if isinstance(data, dict) else None
+        if isinstance(entity_ids, str):
+            entity_ids = entity_ids.split(",")
+        targets_cover = isinstance(entity_ids, list) and any(
+            isinstance(e, str) and e.strip().lower().startswith("cover.") for e in entity_ids
+        )
+        if domain.strip().lower() == "cover" or (
+            domain.strip().lower() == "homeassistant" and targets_cover
+        ):
+            error = (
+                "Cannot toggle a cover. Use cover.open_cover or "
+                "cover.close_cover so the call says which way it moves."
+            )
+            return {
+                "success": False,
+                "domain": domain,
+                "service": service,
+                "affected_entities": [{"error": error}],
+                "error": error,
+            }
     logger.info(f"Calling Home Assistant service: {domain}.{service} with data: {data}")
     affected_entities = await call_service(domain, service, data or {})
     error = None
