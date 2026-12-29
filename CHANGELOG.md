@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 ### Changed
 - `call_service_tool` now also refuses to toggle a cover (`cover.toggle`,
   or `homeassistant.toggle` when `entity_id` names a cover). Use
   `cover.open_cover` or `cover.close_cover` so the call says which way
   the door moves. Covers reached through a group, area, device, floor or
-  label are not checked ([#113]).
+  label are not checked.
+  Thanks to @zhaozhan110527-commits ([#113], [#116]).
 
 ## [0.11.0] - 2026-12-28
 
@@ -321,7 +324,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/voska/hass-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/voska/hass-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/voska/hass-mcp/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/voska/hass-mcp/compare/v0.8.2...v0.9.0
@@ -370,5 +374,7 @@ Initial PyPI release.
 [#109]: https://github.com/voska/hass-mcp/pull/109
 [#110]: https://github.com/voska/hass-mcp/pull/110
 [#112]: https://github.com/voska/hass-mcp/pull/112
+[#113]: https://github.com/voska/hass-mcp/issues/113
 [#114]: https://github.com/voska/hass-mcp/pull/114
 [#115]: https://github.com/voska/hass-mcp/pull/115
+[#116]: https://github.com/voska/hass-mcp/pull/116

@@ -245,7 +245,7 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 
 - `get_version`: Get the Home Assistant version
 - `get_entity`: Get the state of a specific entity with optional field filtering
-- `entity_action`: Perform actions on entities (turn on, off, toggle)
+- `entity_action`: Perform actions on entities (turn on, off, toggle; covers can't be toggled)
 - `list_entities`: Get a list of entities with optional domain filtering and search
 - `search_entities_tool`: Search for entities matching a query
 - `domain_summary_tool`: Get a summary of a domain's entities
@@ -278,7 +278,7 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `render_template`: Render a Jinja template with optional variables against
   live Home Assistant state. Home Assistant requires an admin token for
   `/api/template`.
-- `call_service_tool`: Call any Home Assistant service
+- `call_service_tool`: Call any Home Assistant service, except `cover.toggle` and `homeassistant.toggle` when `entity_id` names a cover. Use `cover.open_cover` or `cover.close_cover` instead.
 - `restart_ha`: Restart Home Assistant
 - `get_history`: Get the state history of an entity (last N hours)
 - `get_history_range`: Get state-change history for an entity over an
