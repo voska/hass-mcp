@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `get_error_log(integration=...)` now also returns lines logged by an
+  integration's submodules, such as `homeassistant.components.mqtt.client`,
+  and by custom integrations (`custom_components.hacs`).
+  `integration_mentions` counts these lines under the integration name.
+
 ## [0.12.0] - 2026-12-29
 
 ### Changed

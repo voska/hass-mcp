@@ -804,7 +804,9 @@ async def get_hass_error_log(
         level: Filter to lines containing this log level (ERROR, WARNING,
                INFO, DEBUG). Case-insensitive.
         integration: Filter to lines mentioning this integration. Matches
-                     `[name]` or `[homeassistant.components.name]`.
+                     `[name]`, `[homeassistant.components.name]` or
+                     `[custom_components.name]`, and their submodules
+                     (`[homeassistant.components.name.client]`).
                      Case-insensitive.
         search_term: Case-insensitive substring filter applied to each line.
         lines: Return only the most recent N lines (after other filters).
@@ -842,6 +844,16 @@ async def get_hass_error_log(
     import re
 
     ansi_pattern = re.compile(r'\x1b\[[0-9;]*m')
+    logger_pattern = re.compile(r'\[([a-zA-Z0-9_\.]+)\]')
+
+    def integration_of(logger_name: str) -> str:
+        # homeassistant.components.mqtt.client -> mqtt, custom_components.hacs -> hacs.
+        # Other loggers (homeassistant.core, zigpy.zcl) keep their full name.
+        name = logger_name.lower()
+        for prefix in ('homeassistant.components.', 'custom_components.'):
+            if name.startswith(prefix):
+                return name[len(prefix):].split('.')[0]
+        return name
 
     def apply_filters(text: str) -> str:
         log_lines = text.splitlines()
@@ -851,8 +863,11 @@ async def get_hass_error_log(
         if integration:
             needle = integration.lower()
             bare = f"[{needle}]"
-            namespaced = f"[homeassistant.components.{needle}]"
-            log_lines = [ln for ln in log_lines if bare in ln.lower() or namespaced in ln.lower()]
+            log_lines = [
+                ln for ln in log_lines
+                if bare in ln.lower()
+                or any(integration_of(name) == needle for name in logger_pattern.findall(ln))
+            ]
         if search_term:
             needle = search_term.lower()
             log_lines = [ln for ln in log_lines if needle in ln.lower()]
@@ -872,11 +887,8 @@ async def get_hass_error_log(
         warning_count = filtered.count("WARNING")
 
         integration_mentions: Dict[str, int] = {}
-        for match in re.finditer(r'\[([a-zA-Z0-9_\.]+)\]', filtered):
-            name = match.group(1).lower()
-            # Collapse homeassistant.components.X to X
-            if name.startswith('homeassistant.components.'):
-                name = name.split('.')[-1]
+        for logger_name in logger_pattern.findall(filtered):
+            name = integration_of(logger_name)
             integration_mentions[name] = integration_mentions.get(name, 0) + 1
 
         return {

@@ -2102,7 +2102,9 @@ async def get_error_log(
         level: Filter to lines containing this log level — ERROR, WARNING,
                INFO, or DEBUG. Case-insensitive.
         integration: Filter to lines mentioning this integration. Matches
-                     `[name]` or `[homeassistant.components.name]`.
+                     `[name]`, `[homeassistant.components.name]` or
+                     `[custom_components.name]`, and their submodules
+                     (`[homeassistant.components.name.client]`).
                      Case-insensitive.
         search_term: Case-insensitive substring filter applied per line.
                      Useful for entity IDs, exception names, etc.
