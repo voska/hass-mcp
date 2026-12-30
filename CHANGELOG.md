@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `list_entities` and `search_entities_tool` now reject a non-positive
+  `limit` instead of returning every entity, matching the other tools.
+
 ## [0.12.0] - 2026-12-29
 
 ### Changed

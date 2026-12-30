@@ -110,6 +110,29 @@ class TestMCPServer:
             await entity_action("light.kitchen", "toggle")
 
         call_service.assert_awaited_once_with("light", "toggle", {"entity_id": "light.kitchen"})
+
+    @pytest.mark.parametrize("limit", [0, -1])
+    async def test_list_entities_rejects_non_positive_limit(self, limit):
+        from app.server import list_entities
+        from mcp.server.fastmcp.exceptions import ToolError
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")):
+            with pytest.raises(ToolError, match="limit must be positive"):
+                await list_entities(limit=limit)
+
+    @pytest.mark.parametrize("limit", [0, -1])
+    async def test_search_entities_tool_rejects_non_positive_limit(self, limit):
+        from app.server import search_entities_tool
+
+        with patch("app.hass.get_client", side_effect=AssertionError("Unexpected HA request")):
+            result = await search_entities_tool(query="kitchen", limit=limit)
+
+        assert result == {
+            "error": "limit must be positive",
+            "count": 0,
+            "results": [],
+            "domains": {},
+        }
     
     def test_server_version(self):
         """Test that the server has a version attribute."""
