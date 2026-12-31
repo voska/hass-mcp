@@ -2109,9 +2109,13 @@ async def get_error_log(
     Args:
         level: Filter to lines containing this log level — ERROR, WARNING,
                INFO, or DEBUG. Case-insensitive.
-        integration: Filter to lines mentioning this integration. Matches
-                     `[name]` or `[homeassistant.components.name]`.
-                     Case-insensitive.
+        integration: Filter to lines logged by this integration, including
+                     its submodules. Use the short name: `mqtt` matches
+                     `[homeassistant.components.mqtt]` and
+                     `[homeassistant.components.mqtt.client]`; `hacs` matches
+                     `[custom_components.hacs.base]`. A full logger name, such
+                     as `homeassistant.core` or `custom_components.hacs`,
+                     matches only that logger. Case-insensitive.
         search_term: Case-insensitive substring filter applied per line.
                      Useful for entity IDs, exception names, etc.
         lines: Return only the most recent N lines (applied after other

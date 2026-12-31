@@ -709,6 +709,65 @@ async def test_get_error_log_filters_combine_and_stats_match_filtered():
         }
 
 
+SUBMODULE_LOG = (
+    "2026-05-16 12:00:00 ERROR (MainThread) [homeassistant.components.mqtt.client] connection refused\n"
+    "2026-05-16 12:00:01 WARNING (Recorder) [homeassistant.components.recorder.util] unclean shutdown\n"
+    "2026-05-16 12:00:02 ERROR (MainThread) [custom_components.hacs] rate limit reached\n"
+    "2026-05-16 12:00:03 ERROR (MainThread) [custom_components.hacs.base] download failed\n"
+    "2026-05-16 12:00:04 ERROR (MainThread) [homeassistant.components.mqtt_room] no state\n"
+    "2026-05-16 12:00:05 INFO (MainThread) [homeassistant.core] starting up\n"
+)
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("integration", "expected_lines"),
+    [
+        ("mqtt", 1),
+        ("MQTT", 1),
+        ("recorder", 1),
+        ("mqtt.client", 1),
+        ("hacs", 2),
+        ("custom_components.hacs", 1),
+        ("homeassistant.core", 1),
+        ("client", 0),
+        ("core", 0),
+    ],
+)
+async def test_get_error_log_integration_filter_matches_submodules(integration, expected_lines):
+    import json
+    respx.get("http://localhost:8123/api/hassio/core/logs").mock(
+        return_value=httpx.Response(200, text=SUBMODULE_LOG)
+    )
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("get_error_log", arguments={"integration": integration})
+        assert not result.isError
+        payload = json.loads(result.content[0].text)
+        assert payload["total_lines"] == expected_lines
+
+
+@respx.mock
+async def test_get_error_log_mentions_count_submodules_under_integration():
+    import json
+    respx.get("http://localhost:8123/api/hassio/core/logs").mock(
+        return_value=httpx.Response(200, text=SUBMODULE_LOG)
+    )
+    async with create_connected_server_and_client_session(
+        mcp._mcp_server, raise_exceptions=True
+    ) as client:
+        result = await client.call_tool("get_error_log", arguments={})
+        payload = json.loads(result.content[0].text)
+        assert payload["integration_mentions"] == {
+            "mqtt": 1,
+            "recorder": 1,
+            "hacs": 2,
+            "mqtt_room": 1,
+            "homeassistant.core": 1,
+        }
+
+
 @respx.mock
 async def test_get_error_log_no_filters_applied_field_empty():
     """With no filters, filters_applied is an empty dict (not missing)."""
