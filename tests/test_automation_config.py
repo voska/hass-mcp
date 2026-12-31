@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.hass import _scrub_string, get_automation_config
+from app.hass import _redact_sensitive, _scrub_string, get_automation_config
 
 CONFIG = {
     "id": "1700000000000",
@@ -329,4 +329,39 @@ async def test_redacts_passphrase_key_material_and_oauth_url_params():
     ],
 )
 def test_scrub_string_api_key_boundaries(value, expected):
+    assert _scrub_string(value) == expected
+
+
+def test_keypad_led_in_a_scene_stays_visible():
+    action = {
+        "action": "scene.apply",
+        "data": {"entities": {"light.master_keypad_led": "on"}},
+    }
+    assert _redact_sensitive(action) == action
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "master_key",
+        "zigbee_master_key",
+        "master_keypad",
+        "master_keypad_code",
+        "master_keypad_pin",
+        "master_keypad_led_code",
+        "master_key_master_keypad_led",
+    ],
+)
+def test_master_key_names_stay_redacted(key):
+    assert _redact_sensitive({key: "keyvalue123"}) == {key: "***"}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("{% if api_key == none %}", "{% if api_key == none %}"),
+        ("api_key=='keyvalue123'", "api_key=***"),
+    ],
+)
+def test_scrub_string_api_key_comparison(value, expected):
     assert _scrub_string(value) == expected
