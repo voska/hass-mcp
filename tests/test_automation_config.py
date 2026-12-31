@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.hass import get_automation_config
+from app.hass import _scrub_string, get_automation_config
 
 CONFIG = {
     "id": "1700000000000",
@@ -250,3 +250,83 @@ async def test_non_admin_token_is_a_clear_error():
     result = await _call(client)
 
     assert "admin" in result["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_redacts_passphrase_key_material_and_oauth_url_params():
+    config = {
+        "alias": "Notify",
+        "actions": [
+            {
+                "action": "rest_command.notify",
+                "data": {
+                    "url": "https://example.com/callback"
+                    "?client_secret=client-secret-value&channel=alerts"
+                    "#access_token=fragment-token-value",
+                    "refresh_url": "https://example.com/refresh"
+                    "?refresh_token=refresh-token-value&passphrase=phrase-value",
+                    "message": "failed with X-Api-Key: header-key-value",
+                },
+            }
+        ],
+        "variables": {
+            "passphrase": "wifi-passphrase-value",
+            "encryption_key": "encryption-key-value",
+            "signing_key": "signing-key-value",
+            "room": "living_room",
+        },
+    }
+    client = _client(_response(200, _state()), _response(200, config))
+
+    result = await _call(client)
+
+    dumped = json.dumps(result)
+    for secret in [
+        "client-secret-value",
+        "fragment-token-value",
+        "refresh-token-value",
+        "phrase-value",
+        "header-key-value",
+        "wifi-passphrase-value",
+        "encryption-key-value",
+        "signing-key-value",
+    ]:
+        assert secret not in dumped
+    data = result["config"]["actions"][0]["data"]
+    assert "channel=alerts" in data["url"]
+    assert result["config"]["variables"]["room"] == "living_room"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (
+            "https://example.com/notify?api_key=keyvalue123&channel=alerts",
+            "https://example.com/notify?api_key=***&channel=alerts",
+        ),
+        (
+            "https://example.com/notify?api_key=keyvalue123#section",
+            "https://example.com/notify?api_key=***#section",
+        ),
+        (
+            "https://example.com/notify?x-api-key=keyvalue123&channel=alerts",
+            "https://example.com/notify?x-api-key=***&channel=alerts",
+        ),
+        ("failed with api_key=keyvalue123", "failed with api_key=***"),
+        ("X-Api-Key: keyvalue123", "X-Api-Key: ***"),
+        (
+            "https://api_key:loginvalue@example.com/notify?channel=alerts",
+            "https://***@example.com/notify?channel=alerts",
+        ),
+        (
+            "https://user:loginvalue-api_key=keyvalue123@example.com/notify",
+            "https://***@example.com/notify",
+        ),
+        (
+            "https://user:loginvalue-api_key:X@example.com/notify",
+            "https://***@example.com/notify",
+        ),
+    ],
+)
+def test_scrub_string_api_key_boundaries(value, expected):
+    assert _scrub_string(value) == expected

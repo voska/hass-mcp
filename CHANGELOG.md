@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Automation and script config redaction now also covers `passphrase`,
+  `encryption_key`, `signing_key` and similar key material, OAuth URL
+  parameters such as `client_secret` and `refresh_token` (including in a
+  URL fragment), and an `X-Api-Key:` header written into free text.
+
 ## [0.12.1] - 2026-12-31
 
 ### Fixed
