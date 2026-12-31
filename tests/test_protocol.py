@@ -726,6 +726,7 @@ SUBMODULE_LOG = (
         ("mqtt", 1),
         ("MQTT", 1),
         ("recorder", 1),
+        ("mqtt.client", 1),
         ("hacs", 2),
         ("custom_components.hacs", 1),
         ("homeassistant.core", 1),

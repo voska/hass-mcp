@@ -803,11 +803,13 @@ async def get_hass_error_log(
     Args:
         level: Filter to lines containing this log level (ERROR, WARNING,
                INFO, DEBUG). Case-insensitive.
-        integration: Filter to lines mentioning this integration. Matches
-                     `[name]`, `[homeassistant.components.name]` or
-                     `[custom_components.name]`, and their submodules
-                     (`[homeassistant.components.name.client]`).
-                     Case-insensitive.
+        integration: Filter to lines logged by this integration, including
+                     its submodules. Use the short name: `mqtt` matches
+                     `[homeassistant.components.mqtt]` and
+                     `[homeassistant.components.mqtt.client]`; `hacs` matches
+                     `[custom_components.hacs.base]`. A full logger name, such
+                     as `homeassistant.core` or `custom_components.hacs`,
+                     matches only that logger. Case-insensitive.
         search_term: Case-insensitive substring filter applied to each line.
         lines: Return only the most recent N lines (after other filters).
 
@@ -863,9 +865,11 @@ async def get_hass_error_log(
         if integration:
             needle = integration.lower()
             bare = f"[{needle}]"
+            namespaced = f"[homeassistant.components.{needle}]"
             log_lines = [
                 ln for ln in log_lines
                 if bare in ln.lower()
+                or namespaced in ln.lower()
                 or any(integration_of(name) == needle for name in logger_pattern.findall(ln))
             ]
         if search_term:
