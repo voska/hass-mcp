@@ -506,8 +506,10 @@ async def get_automations() -> List[Dict[str, Any]]:
 # Keys whose values are credentials wherever they appear in an automation
 # config (action data, variables, headers, webhook triggers, alarm codes).
 _SENSITIVE_KEY_PARTS = (
-    "password", "passwd", "secret", "token", "apikey", "authorization",
-    "credential", "privatekey", "accesskey", "cookie", "webhook", "bearer",
+    "password", "passwd", "passphrase", "secret", "token", "apikey",
+    "authorization", "credential", "privatekey", "accesskey",
+    "encryptionkey", "signingkey", "masterkey", "sshkey", "cookie",
+    "webhook", "bearer",
 )
 _SENSITIVE_KEYS = {"auth", "code", "pin", "otp", "alarmcode", "alarmpin"}
 # Identifier keys that may stay visible inside a sensitive mapping, e.g.
@@ -529,7 +531,17 @@ _SLACK_WEBHOOK_PATH = re.compile(
     r"(hooks\.slack\.com/services/)[^\s?#\"'<>]+", re.IGNORECASE
 )
 _URL_SECRET_PARAM = re.compile(
-    r"([?&;](?:token|api[_-]?key|access[_-]?token|password|passwd|secret|auth|signature|sig|key)=)[^&\s#]+",
+    r"([?&#;](?:token|api[_-]?key|access[_-]?token|refresh[_-]?token|"
+    r"id[_-]?token|client[_-]?secret|password|passwd|passphrase|secret|"
+    r"private[_-]?key|encryption[_-]?key|signing[_-]?key|auth|signature|"
+    r"sig|key)=)[^&\s#]+",
+    re.IGNORECASE,
+)
+# A header written into free text (an error message, a notify body) is not
+# a mapping key, so the key-based redaction above never sees it.
+_API_KEY_HEADER = re.compile(
+    r"\b((?:x-)?api[-_]?key\s*:\s*)\S+"
+    r"|\b((?:x-)?api[-_]?key\s*=\s*)[^&\s#]+",
     re.IGNORECASE,
 )
 
@@ -557,7 +569,8 @@ def _scrub_string(value: str) -> str:
         lambda match: f"{match.group(1) or match.group(2)}{REDACTED}", value
     )
     value = _SLACK_WEBHOOK_PATH.sub(rf"\g<1>{REDACTED}", value)
-    return _URL_SECRET_PARAM.sub(rf"\g<1>{REDACTED}", value)
+    value = _URL_SECRET_PARAM.sub(rf"\g<1>{REDACTED}", value)
+    return _API_KEY_HEADER.sub(rf"\g<1>\g<2>{REDACTED}", value)
 
 
 def _redact_sensitive(value: Any, _force: bool = False) -> Any:
