@@ -321,6 +321,10 @@ async def list_entities(
         - To get all entity types/domains, use list_entities without a domain filter, 
           then extract domains from entity_ids
     """
+    try:
+        _validate_limit(limit)
+    except ValueError as e:
+        raise ToolError(str(e)) from e
     log_message = "Getting entities"
     if domain:
         log_message += f" for domain: {domain}"
@@ -528,6 +532,10 @@ async def search_entities_tool(query: str, limit: int = 20) -> Dict[str, Any]:
         query="", limit=500 - list all entity types
         
     """
+    try:
+        _validate_limit(limit)
+    except ValueError as e:
+        return {"error": str(e), "count": 0, "results": [], "domains": {}}
     logger.info(f"Searching for entities matching: '{query}' with limit: {limit}")
     
     # Special case - treat "*" as empty query to just return entities without filtering
