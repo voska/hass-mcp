@@ -7,13 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-31
+
 ### Fixed
 - `get_error_log(integration=...)` now also returns lines logged by an
   integration's submodules, such as `homeassistant.components.mqtt.client`,
   and by custom integrations (`custom_components.hacs`).
   `integration_mentions` counts these lines under the integration name.
+  Thanks to @kresnapandu ([#118]).
 - `list_entities` and `search_entities_tool` now reject a non-positive
   `limit` instead of returning every entity, matching the other tools.
+  Thanks to @zhaozhan110527-commits ([#119]).
 
 ## [0.12.0] - 2026-12-29
 
@@ -332,7 +336,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/voska/hass-mcp/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/voska/hass-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/voska/hass-mcp/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/voska/hass-mcp/compare/v0.9.0...v0.10.0
@@ -386,3 +391,5 @@ Initial PyPI release.
 [#114]: https://github.com/voska/hass-mcp/pull/114
 [#115]: https://github.com/voska/hass-mcp/pull/115
 [#116]: https://github.com/voska/hass-mcp/pull/116
+[#118]: https://github.com/voska/hass-mcp/pull/118
+[#119]: https://github.com/voska/hass-mcp/pull/119
