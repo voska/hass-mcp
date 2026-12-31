@@ -538,10 +538,11 @@ _URL_SECRET_PARAM = re.compile(
     re.IGNORECASE,
 )
 # A header written into free text (an error message, a notify body) is not
-# a mapping key, so the key-based redaction above never sees it.
+# a mapping key, so the key-based redaction above never sees it. A spaced
+# "==" is a template comparison, not an assignment.
 _API_KEY_HEADER = re.compile(
     r"\b((?:x-)?api[-_]?key\s*:\s*)\S+"
-    r"|\b((?:x-)?api[-_]?key\s*=\s*)[^&\s#]+",
+    r"|\b((?:x-)?api[-_]?key\s*=(?!=\s)\s*)[^&\s#]+",
     re.IGNORECASE,
 )
 
@@ -551,7 +552,8 @@ def _normalized_key(key: Any) -> str:
 
 
 def _is_sensitive_key(key: Any) -> bool:
-    normalized = _normalized_key(key)
+    # A keypad's LED (light.master_keypad_led) is not a master key.
+    normalized = _normalized_key(key).removesuffix("masterkeypadled")
     return normalized in _SENSITIVE_KEYS or any(
         part in normalized for part in _SENSITIVE_KEY_PARTS
     )
@@ -559,8 +561,8 @@ def _is_sensitive_key(key: Any) -> bool:
 
 def _scrub_string(value: str) -> str:
     """Redact credentials embedded in a string: auth schemes, URL userinfo,
-    webhook URL paths and secret query parameters. Free-text secrets
-    cannot be detected."""
+    webhook URL paths, secret query parameters and API key text such as
+    ``X-Api-Key: ...``. Other free-text secrets cannot be detected."""
     if HA_TOKEN:
         value = value.replace(HA_TOKEN, REDACTED)
     value = _BEARER_VALUE.sub(rf"\g<1> {REDACTED}", value)

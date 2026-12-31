@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-31
+
 ### Fixed
 - Automation and script config redaction now also covers `passphrase`,
   `encryption_key`, `signing_key` and similar key material, OAuth URL
   parameters such as `client_secret` and `refresh_token` (including in a
   URL fragment), and an `X-Api-Key:` header written into free text.
+  Thanks to @zhaozhan110527-commits ([#121]).
 
 ## [0.12.1] - 2026-12-31
 
@@ -342,7 +345,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/voska/hass-mcp/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/voska/hass-mcp/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/voska/hass-mcp/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/voska/hass-mcp/compare/v0.10.0...v0.11.0
@@ -399,3 +403,4 @@ Initial PyPI release.
 [#116]: https://github.com/voska/hass-mcp/pull/116
 [#118]: https://github.com/voska/hass-mcp/pull/118
 [#119]: https://github.com/voska/hass-mcp/pull/119
+[#121]: https://github.com/voska/hass-mcp/pull/121
