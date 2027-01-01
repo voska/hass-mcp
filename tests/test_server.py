@@ -74,6 +74,8 @@ class TestMCPServer:
         ("homeassistant", "toggle", {"entity_id": "cover.garage"}),
         ("homeassistant", "toggle", {"entity_id": ["light.kitchen", "Cover.Garage"]}),
         ("homeassistant", "toggle", {"entity_id": "light.kitchen, cover.garage"}),
+        ("homeassistant", "toggle", {"target": {"entity_id": "cover.garage"}}),
+        ("homeassistant", "toggle", {"target": {"entity_id": ["light.kitchen", "Cover.Garage"]}}),
     ])
     async def test_call_service_tool_rejects_cover_toggle(self, domain, service, data):
         from app.server import call_service_tool
@@ -85,6 +87,9 @@ class TestMCPServer:
         assert result["success"] is False
         assert "cover.open_cover" in result["error"]
         assert "cover.close_cover" in result["error"]
+        if "target" in data:
+            assert "entity_id at the top level of data" in result["error"]
+            assert "target is not supported for this call" in result["error"]
         assert result["affected_entities"] == [{"error": result["error"]}]
 
     @pytest.mark.parametrize(("domain", "service", "data"), [

@@ -1130,8 +1130,9 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
 
     One exception: cover.toggle is refused, and so is homeassistant.toggle
     when entity_id names a cover. Use cover.open_cover or
-    cover.close_cover instead. Covers reached through a group, area,
-    device, floor or label are not checked.
+    cover.close_cover instead. Put entity_id at the top level of data;
+    target is not supported for this call. Covers reached through a
+    group, area, device, floor or label are not checked.
     
     Args:
         domain: The domain of the service (e.g., 'light', 'switch', 'automation')
@@ -1154,19 +1155,32 @@ async def call_service_tool(domain: str, service: str, data: Optional[Dict[str, 
     # way around that. homeassistant.toggle with a cover entity is the same
     # call under another domain.
     if isinstance(domain, str) and isinstance(service, str) and service.strip().lower() == "toggle":
-        entity_ids = (data or {}).get("entity_id") if isinstance(data, dict) else None
-        if isinstance(entity_ids, str):
-            entity_ids = entity_ids.split(",")
-        targets_cover = isinstance(entity_ids, list) and any(
-            isinstance(e, str) and e.strip().lower().startswith("cover.") for e in entity_ids
-        )
+        def names_cover(source):
+            if not isinstance(source, dict):
+                return False
+            entity_ids = source.get("entity_id")
+            if isinstance(entity_ids, str):
+                entity_ids = entity_ids.split(",")
+            return isinstance(entity_ids, list) and any(
+                isinstance(e, str) and e.strip().lower().startswith("cover.")
+                for e in entity_ids
+            )
+
+        target = data.get("target") if isinstance(data, dict) else None
+        nested_cover = names_cover(target)
         if domain.strip().lower() == "cover" or (
-            domain.strip().lower() == "homeassistant" and targets_cover
+            domain.strip().lower() == "homeassistant"
+            and (names_cover(data) or nested_cover)
         ):
             error = (
                 "Cannot toggle a cover. Use cover.open_cover or "
                 "cover.close_cover so the call says which way it moves."
             )
+            if nested_cover:
+                error += (
+                    " Put entity_id at the top level of data; "
+                    "target is not supported for this call."
+                )
             return {
                 "success": False,
                 "domain": domain,

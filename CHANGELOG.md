@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `homeassistant.toggle` with a cover under `target.entity_id` now returns
+  an error. Home Assistant ignores `target` in that call, so nothing moved
+  but it was reported as successful.
+
 ## [0.12.2] - 2026-12-31
 
 ### Fixed
