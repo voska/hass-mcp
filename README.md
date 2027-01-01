@@ -278,7 +278,7 @@ Hass-MCP provides several tools for interacting with Home Assistant:
 - `render_template`: Render a Jinja template with optional variables against
   live Home Assistant state. Home Assistant requires an admin token for
   `/api/template`.
-- `call_service_tool`: Call any Home Assistant service, except `cover.toggle` and `homeassistant.toggle` when `entity_id` names a cover. Use `cover.open_cover` or `cover.close_cover` instead.
+- `call_service_tool`: Call any Home Assistant service, except `cover.toggle` and `homeassistant.toggle` when `entity_id` names a cover. Use `cover.open_cover` or `cover.close_cover` instead. For `homeassistant.toggle`, `homeassistant.turn_on` and `homeassistant.turn_off`, put `entity_id` at the top level of `data`. The tool rejects `target` in `data` for these calls.
 - `restart_ha`: Restart Home Assistant
 - `get_history`: Get the state history of an entity (last N hours)
 - `get_history_range`: Get state-change history for an entity over an

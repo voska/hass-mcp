@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.3] - 2027-01-01
+
 ### Fixed
 - `homeassistant.toggle` with a cover under `target.entity_id` now returns
   an error. Home Assistant ignores `target` in that call, so nothing moved
   but it was reported as successful.
+  Thanks to @zhaozhan110527-commits ([#123]).
+- `call_service_tool` now rejects `target` in `data` for `homeassistant.toggle`,
+  `homeassistant.turn_on` and `homeassistant.turn_off`. These calls could
+  report success without changing any entities. Put `entity_id` at the top
+  level of `data` ([#124]).
 
 ## [0.12.2] - 2026-12-31
 
@@ -350,7 +357,8 @@ functional changes.
 
 Initial PyPI release.
 
-[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/voska/hass-mcp/compare/v0.12.3...HEAD
+[0.12.3]: https://github.com/voska/hass-mcp/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/voska/hass-mcp/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/voska/hass-mcp/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/voska/hass-mcp/compare/v0.11.0...v0.12.0
@@ -409,3 +417,5 @@ Initial PyPI release.
 [#118]: https://github.com/voska/hass-mcp/pull/118
 [#119]: https://github.com/voska/hass-mcp/pull/119
 [#121]: https://github.com/voska/hass-mcp/pull/121
+[#123]: https://github.com/voska/hass-mcp/pull/123
+[#124]: https://github.com/voska/hass-mcp/pull/124
