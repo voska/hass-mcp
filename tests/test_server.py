@@ -92,12 +92,29 @@ class TestMCPServer:
             assert "target is not supported for this call" in result["error"]
         assert result["affected_entities"] == [{"error": result["error"]}]
 
+    @pytest.mark.parametrize("service", ["toggle", "turn_on", "turn_off"])
+    @pytest.mark.parametrize("target", [{"entity_id": "light.kitchen"}, {}, None])
+    async def test_call_service_tool_rejects_homeassistant_target(self, service, target):
+        from app.server import call_service_tool
+
+        with patch("app.server.call_service", new=AsyncMock(return_value=[])) as call_service:
+            result = await call_service_tool("homeassistant", service, {"target": target})
+
+        assert result["success"] is False
+        call_service.assert_not_called()
+        assert "entity_id at the top level of data" in result["error"]
+        assert "target is not supported for this call" in result["error"]
+        assert result["affected_entities"] == [{"error": result["error"]}]
+
     @pytest.mark.parametrize(("domain", "service", "data"), [
         ("cover", "open_cover", {"entity_id": "cover.garage"}),
         ("cover", "close_cover", {"entity_id": "cover.garage"}),
         ("light", "toggle", {"entity_id": "light.kitchen"}),
         ("homeassistant", "toggle", {"entity_id": "light.kitchen"}),
         ("homeassistant", "toggle", {"entity_id": "light.kitchen, light.hall"}),
+        ("homeassistant", "turn_on", {"entity_id": "light.kitchen"}),
+        ("homeassistant", "turn_off", {"entity_id": "light.kitchen"}),
+        ("notify", "family", {"message": "Dinner", "target": ["kitchen"]}),
     ])
     async def test_call_service_tool_allows_directional_and_other_toggles(self, domain, service, data):
         from app.server import call_service_tool
